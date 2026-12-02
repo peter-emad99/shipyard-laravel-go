@@ -10,9 +10,9 @@ Goal: build **Shipyard**, a full-stack real-time team task tracker and interacti
    - [x] Models, typed relationships (`belongs_to`, `has_many`, `has_one` `of_many=latest`, `belongs_to_many` with `model:"join"`, `morph_many`/`morph_to`), hooks (`Creating`), authorization policies (`auth.Ability[models.User]`), factories, and rich demo seeder (`test@example.com`, `abigail@example.com`, `james@example.com`, password `password`)
 
 2. **Auth, Account & API**
-   - [ ] Session auth: register, login (per-email+IP rate limit), logout (`inertia.ClearHistory`), email verification (signed links + resend throttle), password reset broker
-   - [ ] Account management: profile & avatar upload, password change, other-sessions logout via `auth.UpdatePassword`, preferences partial update (`PATCH /preferences`)
-   - [ ] Personal API tokens (`shp_` + SHA-256 hash) with stateless bearer guard `auth.Via(...)` and rate-limited `/api/version`, `/api/me`, `/api/tasks`, `/api/tasks/{task}/completion`
+   - [x] Session auth: register, login (per-email+IP rate limit), logout (`inertia.ClearHistory`), email verification (signed links + resend throttle), password reset broker
+   - [x] Account management: profile & avatar upload, password change, other-sessions logout via `auth.UpdatePassword`, preferences partial update (`PATCH /preferences`)
+   - [x] Personal API tokens (`shp_` + SHA-256 hash) with stateless bearer guard `auth.Via(...)` and rate-limited `/api/version`, `/api/me`, `/api/tasks`, `/api/tasks/{task}/completion`
 
 3. **Projects & Tasks Core**
    - [ ] Projects CRUD, archive/unarchive (`423 Locked` custom `web.Responder` error page), members management, `ProjectStats` cache, recent projects in session
