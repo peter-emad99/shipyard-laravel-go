@@ -26,13 +26,13 @@ Goal: build **Shipyard**, a full-stack real-time team task tracker and interacti
    - [x] Live props (`.Live(...)`, `.LiveOn(...)`, `.Throttle(...)`), deferred props (`.Rescue()`), optional props (`<WhenVisible>`), `inertia.Once`, `inertia.Scroll`, `inertia.Flash`, head metadata (`head.Config` + `head.Merge`), and SSR readiness
 
 5. **Queues, Workflows, Streams, Reports, Search, Admin & Console**
-   - [ ] Queued jobs, job middleware (`withoutOverlapping`, `webhookRateLimit`), debounced `RefreshProjectStats`, CSV export job chain (`WriteExport` -> `EmailExport`, `.Catch(ExportFailed)`), batch `SendDueReminders`, `SnapshotProjects`
-   - [ ] HMAC-SHA256 webhook delivery (`DeliverWebhook`) with encrypted project webhook secret (`crypt.Encrypted`)
-   - [ ] Durable workflows: `OnboardUser` (welcome email -> 2-day sleep -> conditional tips) and `ReviewTask` (optional external webhook checks via `workflow.WebhookURL`, parallel `run.Go` prep, multi-reviewer inbox via `run.Inbox`, 3-day signed approval links via `workflow.ResumeURL` + `workflow.Through`)
-   - [ ] Streamed SSE export progress (`web.StreamEvents`) and streamed JSON task export (`web.JSONStream`)
-   - [ ] SQL Reports (`/reports`) with raw CTEs, window functions (`SUM() OVER`, `RANK() OVER`), `UNION ALL`, and daily snapshots
-   - [ ] Search (`/search` with `search.Query[models.Task]`), custom `inbox` notification channel (`notification.NewChannel`), Mailables + debug mail previews (`/mail-preview/welcome`, `/mail-preview/due-soon`)
-   - [ ] Feature flags (`kanban_board`, `dashboard_insights`, `maintenance_banner`), admin pages (`/admin/features`, `/admin/users`), console commands (`api-tokens:issue`, `users:promote`, `tasks:overdue`, `inspire`), schedule, `cache.Flexible`, `r.Background`, and custom tracing spans (`tracing.Start`)
+   - [x] Queued jobs, job middleware (`withoutOverlapping`, `webhookRateLimit`), debounced `RefreshProjectStats`, CSV export job chain (`WriteExport` -> `EmailExport`, `.Catch(ExportFailed)`), batch `SendDueReminders`, `SnapshotProjects`
+   - [x] HMAC-SHA256 webhook delivery (`DeliverWebhook`) with encrypted project webhook secret (`crypt.Encrypted`)
+   - [x] Durable workflows: `OnboardUser` (welcome email -> 2-day sleep -> conditional tips) and `ReviewTask` (optional external webhook checks via `workflow.WebhookURL`, parallel `run.Go` prep, multi-reviewer inbox via `run.Inbox`, 3-day signed approval links via `workflow.ResumeURL` + `workflow.Through`)
+   - [x] Streamed SSE export progress (`web.StreamEvents`) and streamed JSON task export (`web.JSONStream`)
+   - [x] SQL Reports (`/reports`) with raw CTEs, window functions (`SUM() OVER`, `RANK() OVER`), `UNION ALL`, and daily snapshots
+   - [x] Search (`/search` with `search.Query[models.Task]`), custom `inbox` notification channel (`notification.NewChannel`), Mailables + debug mail previews (`/mail-preview/welcome`, `/mail-preview/due-soon`)
+   - [x] Feature flags (`kanban_board`, `dashboard_insights`, `maintenance_banner`), admin pages (`/admin/features`, `/admin/users`), console commands (`api-tokens:issue`, `users:promote`, `tasks:overdue`, `inspire`), schedule, `cache.Flexible`, `r.Background`, and custom tracing spans (`tracing.Start`)
 
 6. **Fresh Frontend & Interactive Go Learning Tour**
    - [ ] Clean, cohesive UI built completely from scratch with React 19 + TypeScript + Tailwind v4 + **shadcn/ui on Base UI (`@base-ui/react`)** + Inertia v3

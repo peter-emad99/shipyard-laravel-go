@@ -33,18 +33,18 @@ type UserSummary struct {
 }
 
 type User struct {
-	ID              int64                 `json:"id"`
-	Name            string                `json:"name"`
-	Email           string                `json:"email"`
-	EmailVerifiedAt *time.Time            `json:"email_verified_at"`
-	Password        string                `json:"-"`
-	RememberToken   *string               `json:"-"`
-	AvatarPath      *string               `json:"avatar_path"`
-	IsAdmin         bool                  `json:"is_admin" db:",default"`
-	APIToken        *string               `json:"-"`
-	Preferences     db.JSON[Preferences]  `json:"preferences" db:",default"`
-	CreatedAt       time.Time             `json:"created_at"`
-	UpdatedAt       time.Time             `json:"updated_at"`
+	ID              int64                `json:"id"`
+	Name            string               `json:"name"`
+	Email           string               `json:"email"`
+	EmailVerifiedAt *time.Time           `json:"email_verified_at"`
+	Password        string               `json:"-"`
+	RememberToken   *string              `json:"-"`
+	AvatarPath      *string              `json:"avatar_path"`
+	IsAdmin         bool                 `json:"is_admin" db:",default"`
+	APIToken        *string              `json:"-"`
+	Preferences     db.JSON[Preferences] `json:"preferences" db:",default"`
+	CreatedAt       time.Time            `json:"created_at"`
+	UpdatedAt       time.Time            `json:"updated_at"`
 
 	Projects           []UserProject `json:"projects,omitzero" model:"belongs_to_many,table=project_user,parent_column=user_id,related_column=project_id"`
 	AssignedTasks      []Task        `json:"assigned_tasks,omitzero" model:"has_many,foreign_key=assignee_id"`

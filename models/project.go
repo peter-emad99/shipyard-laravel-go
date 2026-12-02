@@ -52,28 +52,28 @@ type UserProject struct {
 }
 
 type Project struct {
-	ID            int64                   `json:"id"`
-	OwnerID       int64                   `json:"owner_id"`
-	Name          string                  `json:"name"`
-	Slug          string                  `json:"slug"`
-	Description   *string                 `json:"description"`
-	Color         string                  `json:"color" db:",default"`
-	WebhookURL    *string                 `json:"webhook_url"`
+	ID            int64                    `json:"id"`
+	OwnerID       int64                    `json:"owner_id"`
+	Name          string                   `json:"name"`
+	Slug          string                   `json:"slug"`
+	Description   *string                  `json:"description"`
+	Color         string                   `json:"color" db:",default"`
+	WebhookURL    *string                  `json:"webhook_url"`
 	WebhookSecret *crypt.Encrypted[string] `json:"-"`
-	WaitForChecks bool                    `json:"wait_for_checks" db:",default"`
-	ArchivedAt    *time.Time              `json:"archived_at"`
-	CreatedAt     time.Time               `json:"created_at"`
-	UpdatedAt     time.Time               `json:"updated_at"`
+	WaitForChecks bool                     `json:"wait_for_checks" db:",default"`
+	ArchivedAt    *time.Time               `json:"archived_at"`
+	CreatedAt     time.Time                `json:"created_at"`
+	UpdatedAt     time.Time                `json:"updated_at"`
 
-	Owner           *User           `json:"owner,omitzero" model:"belongs_to,foreign_key=owner_id"`
-	Members         []ProjectMember `json:"members,omitzero" model:"belongs_to_many,table=project_user,parent_column=project_id,related_column=user_id"`
-	Tasks           []Task          `json:"tasks,omitzero" model:"has_many"`
-	OpenTasks       []Task          `json:"open_tasks,omitzero" model:"has_many,scope=Open"`
-	LatestTask      *Task           `json:"latest_task,omitzero" model:"has_one,of_many=latest"`
-	Activities      []Activity      `json:"activities,omitzero" model:"morph_many,name=subject"`
-	MembersCount    *int            `json:"members_count,omitzero" model:"count"`
-	TasksCount      *int            `json:"tasks_count,omitzero" model:"count"`
-	OpenTasksCount  *int            `json:"open_tasks_count,omitzero" model:"count"`
+	Owner          *User           `json:"owner,omitzero" model:"belongs_to,foreign_key=owner_id"`
+	Members        []ProjectMember `json:"members,omitzero" model:"belongs_to_many,table=project_user,parent_column=project_id,related_column=user_id"`
+	Tasks          []Task          `json:"tasks,omitzero" model:"has_many"`
+	OpenTasks      []Task          `json:"open_tasks,omitzero" model:"has_many,scope=Open"`
+	LatestTask     *Task           `json:"latest_task,omitzero" model:"has_one,of_many=latest"`
+	Activities     []Activity      `json:"activities,omitzero" model:"morph_many,name=subject"`
+	MembersCount   *int            `json:"members_count,omitzero" model:"count"`
+	TasksCount     *int            `json:"tasks_count,omitzero" model:"count"`
+	OpenTasksCount *int            `json:"open_tasks_count,omitzero" model:"count"`
 }
 
 func (*Project) subject() {}

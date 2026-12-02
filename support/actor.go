@@ -18,11 +18,6 @@ func ActorID(ctx context.Context) *int64 {
 		return &id
 	}
 
-	if user := models.CurrentUser(ctx); user != nil {
-		id := user.ID
-		return &id
-	}
-
 	return nil
 }
 

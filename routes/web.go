@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -12,10 +13,16 @@ import (
 	"go.laravel.com/web"
 
 	"app/features"
+	"app/handlers/adminfeatures"
+	"app/handlers/adminusers"
 	"app/handlers/apitokens"
 	"app/handlers/commentlikes"
+	"app/handlers/dashboard"
 	"app/handlers/emailverifications"
+	"app/handlers/learnsource"
+	"app/handlers/mailpreviews"
 	"app/handlers/newpasswords"
+	"app/handlers/notifications"
 	"app/handlers/othersessions"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwords"
@@ -23,16 +30,22 @@ import (
 	"app/handlers/profile"
 	"app/handlers/projectarchives"
 	"app/handlers/projectboard"
+	"app/handlers/projectexports"
 	"app/handlers/projectmembers"
 	"app/handlers/projects"
 	"app/handlers/projecttasks"
+	"app/handlers/readnotifications"
 	"app/handlers/registrations"
+	"app/handlers/reports"
+	"app/handlers/search"
 	"app/handlers/sessions"
+	"app/handlers/taskapprovals"
 	"app/handlers/taskattachments"
 	"app/handlers/taskchecklists"
 	"app/handlers/taskcomments"
 	"app/handlers/taskcompletions"
 	"app/handlers/taskcopies"
+	"app/handlers/taskreviews"
 	"app/handlers/tasks"
 	"app/handlers/welcome"
 	appmw "app/middleware"
@@ -40,8 +53,10 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show).Name("home")
-	route.Inertia("/about", "About").WithHead(head.Head{Title: "About"})
+	route.Middleware(middleware.CacheHeaders{Public: true, MaxAge: 5 * time.Minute}).
+		Inertia("/about", "About").WithHead(head.Head{Title: "About"})
 	route.Inertia("/learn", "Learn/Index").WithHead(head.Head{Title: "Learning Hub"})
+	route.Get("/learn/source", learnsource.Show).Name("learn.source")
 	route.Inertia("/compare", "Compare/Index").WithHead(head.Head{Title: "PHP vs Go"})
 	route.Inertia("/language", "Language/Index").WithHead(head.Head{Title: "Go for Laravel Developers"})
 	route.Get("/help", func(*web.Request) *web.Response {
@@ -50,6 +65,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/docs", func(*web.Request) *web.Response {
 		return web.Redirect("/learn").WithStatus(http.StatusMovedPermanently)
 	})
+
+	if cfg.App.Debug {
+		route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+			route.Get("/mail-preview/welcome", mailpreviews.Welcome).Name("mail-preview.welcome")
+			route.Get("/mail-preview/due-soon", mailpreviews.DueSoon).Name("mail-preview.due-soon")
+		})
+	}
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/register", registrations.Create).Name("register")
@@ -97,6 +119,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		auth.RequireVerifiedEmail{},
 		web.MiddlewareFunc(appmw.RememberActor),
 	).WithHead(head.Head{Robots: "none"}).Group(func(route *routing.Router) {
+		route.Get("/dashboard", dashboard.Show).Name("dashboard")
+
 		route.Get("/projects", projects.Index).Name("projects.index")
 		route.Post("/projects", projects.Store).Name("projects.store")
 		route.Get("/projects/{project}", projects.Show).Name("projects.show")
@@ -115,6 +139,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/projects/{project}/tasks", projecttasks.Index).Name("projects.tasks.index")
 		route.Post("/projects/{project}/tasks", projecttasks.Store).Name("projects.tasks.store")
 
+		route.Get("/projects/{project}/export", projectexports.Show).Name("projects.export.show")
+		route.Post("/projects/{project}/export", projectexports.Store).
+			Middleware(middleware.ThrottlePerMinute(2).WithBucket("exports")).
+			Name("projects.export.store")
+
 		route.Middleware(
 			middleware.RequireFeature(features.KanbanBoard).Otherwise(func(r *web.Request) *web.Response {
 				return web.Back().With("status", "The Kanban board feature is currently turned off for your account.")
@@ -131,6 +160,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/tasks/{task}/completion", taskcompletions.Destroy).Name("tasks.reopen")
 		route.Post("/tasks/{task}/copies", taskcopies.Store).Name("tasks.copies.store")
 		route.Put("/tasks/{task}/checklist", taskchecklists.Update).Name("tasks.checklist.update")
+		route.Post("/tasks/{task}/review", taskreviews.Store).Name("tasks.review.store")
+		route.Get("/tasks/{task}/approvals/{reviewer}", taskapprovals.Show).Name("tasks.approvals.show")
 
 		route.Post("/tasks/{task}/attachments", taskattachments.Store).Name("tasks.attachments.store")
 		route.Get("/attachments/{attachment}", taskattachments.Show).Name("attachments.show")
@@ -143,6 +174,18 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Post("/comments/{comment}/like", commentlikes.Store).Name("comments.like")
 		route.Delete("/comments/{comment}/like", commentlikes.Destroy).Name("comments.unlike")
+
+		route.Get("/notifications", notifications.Index).Name("notifications.index")
+		route.Post("/notifications/read", readnotifications.Store).Name("notifications.read")
+
+		route.Get("/reports", reports.Index).Name("reports.index")
+		route.Get("/search", search.Index).Name("search.index")
+
+		route.Middleware(web.MiddlewareFunc(appmw.EnsureAdmin)).Group(func(route *routing.Router) {
+			route.Get("/admin/features", adminfeatures.Index).Name("admin.features.index")
+			route.Put("/admin/features", adminfeatures.Update).Name("admin.features.update")
+			route.Get("/admin/users", adminusers.Index).Name("admin.users.index")
+		})
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

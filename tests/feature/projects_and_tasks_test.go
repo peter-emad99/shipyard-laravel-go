@@ -45,7 +45,7 @@ func TestProjectsCRUDArchiveAndAuthorization(t *testing.T) {
 
 	// Owner invites viewer.
 	client.ActingAs(&owner).
-		From("/projects/" + project.Slug).
+		From("/projects/"+project.Slug).
 		WithoutRedirects().
 		Post("/projects/"+project.Slug+"/members", url.Values{
 			"email": {viewer.Email},
@@ -83,7 +83,7 @@ func TestProjectsCRUDArchiveAndAuthorization(t *testing.T) {
 		AssertRedirect("/projects/" + project.Slug)
 
 	client.ActingAs(&owner).
-		From("/projects/" + project.Slug).
+		From("/projects/"+project.Slug).
 		WithoutRedirects().
 		Post("/projects/"+project.Slug+"/tasks", url.Values{
 			"title":    {"Ship v1"},
@@ -99,7 +99,7 @@ func TestProjectsCRUDArchiveAndAuthorization(t *testing.T) {
 
 	// Streamed JSON export returns tasks array.
 	client.ActingAs(&owner).
-		GetJSON("/projects/" + project.Slug + "/tasks").
+		GetJSON("/projects/"+project.Slug+"/tasks").
 		AssertOK().
 		AssertJSONPath("tasks.0.title", "Ship v1")
 }
