@@ -1,6 +1,7 @@
 package factories
 
 import (
+	"go.laravel.com/db"
 	"go.laravel.com/factory"
 
 	"app/models"
@@ -12,9 +13,14 @@ var User = factory.New(func(fake *factory.Faker) models.User {
 		Email:           fake.Unique().Email(),
 		EmailVerifiedAt: new(fake.Now()),
 		Password:        fake.Password(),
+		Preferences:     db.NewJSON(models.DefaultPreferences()),
 	}
 })
 
 func Unverified(_ *factory.Faker, user *models.User) {
 	user.EmailVerifiedAt = nil
+}
+
+func Admin(_ *factory.Faker, user *models.User) {
+	user.IsAdmin = true
 }

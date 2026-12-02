@@ -15,6 +15,10 @@ func createUsersTable(ctx context.Context) error {
 		table.Timestamp("email_verified_at").Nullable()
 		table.String("password")
 		table.RememberToken()
+		table.String("avatar_path").Nullable()
+		table.Boolean("is_admin").Default(false)
+		table.String("api_token").Length(64).Nullable().Unique()
+		table.JSON("preferences").Default(`{"theme":"system","digest":true,"learning_mode":true}`)
 		table.Timestamps()
 	})
 	if err != nil {
