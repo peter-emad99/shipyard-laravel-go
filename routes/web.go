@@ -11,7 +11,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/features"
 	"app/handlers/apitokens"
+	"app/handlers/commentlikes"
 	"app/handlers/emailverifications"
 	"app/handlers/newpasswords"
 	"app/handlers/othersessions"
@@ -19,9 +21,21 @@ import (
 	"app/handlers/passwords"
 	"app/handlers/preferences"
 	"app/handlers/profile"
+	"app/handlers/projectarchives"
+	"app/handlers/projectboard"
+	"app/handlers/projectmembers"
+	"app/handlers/projects"
+	"app/handlers/projecttasks"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
+	"app/handlers/taskattachments"
+	"app/handlers/taskchecklists"
+	"app/handlers/taskcomments"
+	"app/handlers/taskcompletions"
+	"app/handlers/taskcopies"
+	"app/handlers/tasks"
 	"app/handlers/welcome"
+	appmw "app/middleware"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -76,6 +90,59 @@ func Web(route *routing.Router, cfg *config.Config) {
 			Middleware(middleware.ThrottlePerMinute(5).WithBucket("api-token")).
 			Name("api-token.store")
 		route.Delete("/api-token", apitokens.Destroy).Name("api-token.destroy")
+	})
+
+	route.Middleware(
+		auth.Authenticate{},
+		auth.RequireVerifiedEmail{},
+		web.MiddlewareFunc(appmw.RememberActor),
+	).WithHead(head.Head{Robots: "none"}).Group(func(route *routing.Router) {
+		route.Get("/projects", projects.Index).Name("projects.index")
+		route.Post("/projects", projects.Store).Name("projects.store")
+		route.Get("/projects/{project}", projects.Show).Name("projects.show")
+		route.Get("/projects/{project}/edit", projects.Edit).Name("projects.edit")
+		route.Put("/projects/{project}", projects.Update).Name("projects.update")
+		route.Patch("/projects/{project}", projects.Update)
+		route.Delete("/projects/{project}", projects.Destroy).Name("projects.destroy")
+
+		route.Post("/projects/{project}/archive", projectarchives.Store).Name("projects.archive")
+		route.Delete("/projects/{project}/archive", projectarchives.Destroy).Name("projects.unarchive")
+
+		route.Get("/projects/{project}/members", projectmembers.Index).Name("projects.members.index")
+		route.Post("/projects/{project}/members", projectmembers.Store).Name("projects.members.store")
+		route.Delete("/projects/{project}/members/{member}", projectmembers.Destroy).Name("projects.members.destroy")
+
+		route.Get("/projects/{project}/tasks", projecttasks.Index).Name("projects.tasks.index")
+		route.Post("/projects/{project}/tasks", projecttasks.Store).Name("projects.tasks.store")
+
+		route.Middleware(
+			middleware.RequireFeature(features.KanbanBoard).Otherwise(func(r *web.Request) *web.Response {
+				return web.Back().With("status", "The Kanban board feature is currently turned off for your account.")
+			}),
+		).Get("/projects/{project}/board", projectboard.Show).Name("projects.board")
+
+		route.Get("/tasks", tasks.Index).Name("tasks.index")
+		route.Get("/tasks/{task}", tasks.Show).Name("tasks.show")
+		route.Put("/tasks/{task}", tasks.Update).Name("tasks.update")
+		route.Patch("/tasks/{task}", tasks.Update)
+		route.Delete("/tasks/{task}", tasks.Destroy).Name("tasks.destroy")
+
+		route.Post("/tasks/{task}/completion", taskcompletions.Store).Name("tasks.complete")
+		route.Delete("/tasks/{task}/completion", taskcompletions.Destroy).Name("tasks.reopen")
+		route.Post("/tasks/{task}/copies", taskcopies.Store).Name("tasks.copies.store")
+		route.Put("/tasks/{task}/checklist", taskchecklists.Update).Name("tasks.checklist.update")
+
+		route.Post("/tasks/{task}/attachments", taskattachments.Store).Name("tasks.attachments.store")
+		route.Get("/attachments/{attachment}", taskattachments.Show).Name("attachments.show")
+		route.Delete("/attachments/{attachment}", taskattachments.Destroy).Name("attachments.destroy")
+
+		route.Post("/tasks/{task}/comments", taskcomments.Store).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("comments")).
+			Name("tasks.comments.store")
+		route.Delete("/comments/{comment}", taskcomments.Destroy).Name("comments.destroy")
+
+		route.Post("/comments/{comment}/like", commentlikes.Store).Name("comments.like")
+		route.Delete("/comments/{comment}/like", commentlikes.Destroy).Name("comments.unlike")
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

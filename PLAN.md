@@ -15,15 +15,15 @@ Goal: build **Shipyard**, a full-stack real-time team task tracker and interacti
    - [x] Personal API tokens (`shp_` + SHA-256 hash) with stateless bearer guard `auth.Via(...)` and rate-limited `/api/version`, `/api/me`, `/api/tasks`, `/api/tasks/{task}/completion`
 
 3. **Projects & Tasks Core**
-   - [ ] Projects CRUD, archive/unarchive (`423 Locked` custom `web.Responder` error page), members management, `ProjectStats` cache, recent projects in session
-   - [ ] Tasks CRUD, partial PATCH (`validation.Sometimes[T]`), completion toggle, task duplication (`model.Replicate`), nested checklist validation (`PUT /tasks/{task}/checklist`)
-   - [ ] Attachments with custom validation rule (`AttachmentFile`) and swappable `FileScanner` service (`SignatureScanner` / EICAR check) + authenticated private downloads
-   - [ ] Comments with cursor/window pagination (`inertia.Merge(...).Prepend().MatchOn("id")`), idempotent likes with `model.FirstOrCreate` + `LockForUpdate` + `model.Increment`/`Decrement`, and feature-flagged Kanban board (`/projects/{project}/board`)
+   - [x] Projects CRUD, archive/unarchive (`423 Locked` custom `web.Responder` error page), members management, `ProjectStats` cache, recent projects in session
+   - [x] Tasks CRUD, partial PATCH (`validation.Sometimes[T]`), completion toggle, task duplication (`model.Replicate`), nested checklist validation (`PUT /tasks/{task}/checklist`)
+   - [x] Attachments with custom validation rule (`AttachmentFile`) and swappable `FileScanner` service (`SignatureScanner` / EICAR check) + authenticated private downloads
+   - [x] Comments with cursor/window pagination (`inertia.Merge(...).Prepend().MatchOn("id")`), idempotent likes with `model.FirstOrCreate` + `LockForUpdate` + `model.Increment`/`Decrement`, and feature-flagged Kanban board (`/projects/{project}/board`)
 
 4. **Real-Time & Inertia v3**
-   - [ ] Private & presence channels (`projects.{project}`, `tasks.{task}`, `projects.{project}.viewers`, `users.{user}`) with Reverb
-   - [ ] Broadcast events (`TaskChanged`, `TaskDeleted`, `CommentPosted`, `CommentDeleted`, `CommentLikesChanged`, `ProjectChanged`, `ProjectStatsRefreshed` with `BroadcastProps()`, `InboxUpdated`)
-   - [ ] Live props (`.Live(...)`, `.LiveOn(...)`, `.Throttle(...)`), deferred props (`.Rescue()`), optional props (`<WhenVisible>`), `inertia.Once`, `inertia.Scroll`, `inertia.Flash`, head metadata (`head.Config` + `head.Merge`), and SSR readiness
+   - [x] Private & presence channels (`projects.{project}`, `tasks.{task}`, `projects.{project}.viewers`, `users.{user}`) with Reverb
+   - [x] Broadcast events (`TaskChanged`, `TaskDeleted`, `CommentPosted`, `CommentDeleted`, `CommentLikesChanged`, `ProjectChanged`, `ProjectStatsRefreshed` with `BroadcastProps()`, `InboxUpdated`)
+   - [x] Live props (`.Live(...)`, `.LiveOn(...)`, `.Throttle(...)`), deferred props (`.Rescue()`), optional props (`<WhenVisible>`), `inertia.Once`, `inertia.Scroll`, `inertia.Flash`, head metadata (`head.Config` + `head.Merge`), and SSR readiness
 
 5. **Queues, Workflows, Streams, Reports, Search, Admin & Console**
    - [ ] Queued jobs, job middleware (`withoutOverlapping`, `webhookRateLimit`), debounced `RefreshProjectStats`, CSV export job chain (`WriteExport` -> `EmailExport`, `.Catch(ExportFailed)`), batch `SendDueReminders`, `SnapshotProjects`

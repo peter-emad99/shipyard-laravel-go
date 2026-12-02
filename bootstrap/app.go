@@ -3,13 +3,16 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/feature"
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/rate"
@@ -20,6 +23,8 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	"app/events"
+	"app/features"
 	"app/jobs"
 	"app/listeners"
 	appmw "app/middleware"
@@ -72,6 +77,7 @@ func Options() laravel.Options {
 		Seeders:    seeders.All,
 		Morphs:     []any{models.Project{}, models.Task{}},
 		Searchable: []any{models.Task{}},
+		Features:   features.All,
 
 		Commands:  commands.All,
 		Schedule:  commands.Schedule,
@@ -92,10 +98,22 @@ func share(r *web.Request) (inertia.Props, error) {
 		"preferences": nil,
 	}
 
+	maintenance, err := feature.Active(r, features.MaintenanceBanner)
+	if err != nil {
+		return nil, err
+	}
+
+	featureProps := map[string]bool{
+		"maintenance_banner": maintenance,
+		"kanban_board":       false,
+		"dashboard_insights": false,
+	}
+
 	props := inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
-		"auth":   authProp,
+		"name":     config.From(r).App.Name,
+		"status":   r.Session().Get("status"),
+		"auth":     authProp,
+		"features": featureProps,
 	}
 
 	if user != nil {
@@ -104,10 +122,22 @@ func share(r *web.Request) (inertia.Props, error) {
 		authProp["verified"] = user.EmailVerifiedAt != nil
 		authProp["preferences"] = user.Preferences.V
 
+		kanban, err := feature.For(user).Active(r, features.KanbanBoard)
+		if err != nil {
+			return nil, err
+		}
+		insights, err := feature.For(user).Active(r, features.DashboardInsights)
+		if err != nil {
+			return nil, err
+		}
+		featureProps["kanban_board"] = kanban
+		featureProps["dashboard_insights"] = insights
+
 		userID := user.ID
+		userChannel := broadcast.Private(fmt.Sprintf("users.%d", userID))
 		props["unread"] = inertia.Lazy(func(ctx context.Context) (int, error) {
 			return models.UnreadInboxCount(ctx, userID)
-		})
+		}).LiveOn(userChannel, events.InboxUpdated{})
 		props["recent_projects"] = inertia.Lazy(func(context.Context) ([]support.RecentProject, error) {
 			return support.RecentProjects(r), nil
 		})
