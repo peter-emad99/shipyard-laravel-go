@@ -1,0 +1,83 @@
+services:
+    app:
+        build: .
+        ports:
+            - '8000:8000'
+        environment:
+            APP_NAME: Shipyard
+            APP_ENV: local
+            APP_DEBUG: 'true'
+            APP_URL: http://localhost:8000
+            APP_KEY: base64:DYsqYJCGU3ABocmyr96AEN0MzqmHP5wjEU4YN5kuE4c=
+            DATABASE_URL: sqlite:storage/database.sqlite
+            SESSION_DRIVER: database
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+            BROADCAST_CONNECTION: reverb
+            REVERB_APP_ID: shipyard
+            REVERB_APP_KEY: shipyard-key
+            REVERB_APP_SECRET: shipyard-secret
+            REVERB_HOST: reverb
+            REVERB_PORT: '8080'
+            REVERB_SCHEME: http
+            INERTIA_SSR: 'true'
+            INERTIA_SSR_URL: http://ssr:13714
+        volumes:
+            - shipyard-data:/app/storage
+        command: >
+            sh -c "if [ ! -f storage/database.sqlite ]; then shipyard migrate --seed; else shipyard migrate; fi && exec shipyard"
+
+    queue:
+        build: .
+        environment:
+            APP_NAME: Shipyard
+            APP_KEY: base64:DYsqYJCGU3ABocmyr96AEN0MzqmHP5wjEU4YN5kuE4c=
+            DATABASE_URL: sqlite:storage/database.sqlite
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+            BROADCAST_CONNECTION: reverb
+            REVERB_APP_ID: shipyard
+            REVERB_APP_KEY: shipyard-key
+            REVERB_APP_SECRET: shipyard-secret
+            REVERB_HOST: reverb
+            REVERB_PORT: '8080'
+            REVERB_SCHEME: http
+        volumes:
+            - shipyard-data:/app/storage
+        depends_on:
+            - app
+        command: ['shipyard', 'queue:work']
+
+    scheduler:
+        build: .
+        environment:
+            APP_NAME: Shipyard
+            APP_KEY: base64:DYsqYJCGU3ABocmyr96AEN0MzqmHP5wjEU4YN5kuE4c=
+            DATABASE_URL: sqlite:storage/database.sqlite
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+        volumes:
+            - shipyard-data:/app/storage
+        depends_on:
+            - app
+        command: ['shipyard', 'schedule:work']
+
+    reverb:
+        build: .
+        ports:
+            - '8080:8080'
+        environment:
+            APP_KEY: base64:DYsqYJCGU3ABocmyr96AEN0MzqmHP5wjEU4YN5kuE4c=
+            REVERB_APP_ID: shipyard
+            REVERB_APP_KEY: shipyard-key
+            REVERB_APP_SECRET: shipyard-secret
+            REVERB_SERVER_HOST: 0.0.0.0
+            REVERB_SERVER_PORT: '8080'
+        command: ['shipyard', 'reverb:start']
+
+    ssr:
+        build: .
+        command: ['node', 'bootstrap/ssr/app.js']
+
+volumes:
+    shipyard-data:

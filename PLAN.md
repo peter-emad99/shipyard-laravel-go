@@ -41,9 +41,9 @@ Goal: build **Shipyard**, a full-stack real-time team task tracker and interacti
    - [x] Inertia v3 client features: `<Form>`, `useForm`, `useFormContext`, `useHttp` assignee picker, `usePrefetch` / `cacheTags` / `invalidateCacheTags`, optimistic updates, `useProp` / `replaceProp`, `appendToProp`, `<InfiniteScroll>`, `<WhenVisible>`, `<Deferred>`, scroll regions, persistent layout + layout props, `useEcho` / `useEchoPresence`
 
 7. **Verification & Docs**
-   - [ ] Comprehensive Go feature & unit tests (`go test ./...`) covering auth, policies, projects, tasks, checklists, attachments/scanner, comments/likes, exports, reports, jobs, workflows, notifications, API tokens, and admin
-   - [ ] Frontend verification (`npm run types:check`, `npm run check`, `npm run build`, `npm run build:ssr`) and `go vet ./...`
-   - [ ] Updated `README.md`, Dockerfile + `docker-compose.yml` for one-command Docker evaluation
+   - [x] Comprehensive Go feature & unit tests (`go test ./...`) covering auth, policies, projects, tasks, checklists, attachments/scanner, comments/likes, exports, reports, jobs, workflows, notifications, API tokens, and admin
+   - [x] Frontend verification (`npm run types:check`, `npm run check`, `npm run build`, `npm run build:ssr`) and `go vet ./...`
+   - [x] Updated `README.md`, Dockerfile + `docker-compose.yml` for one-command Docker evaluation
 
 ## Left out (honest inventory for `go.laravel.com@v0.1.0`)
 
