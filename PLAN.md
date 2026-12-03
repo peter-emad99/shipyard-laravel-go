@@ -35,10 +35,10 @@ Goal: build **Shipyard**, a full-stack real-time team task tracker and interacti
    - [x] Feature flags (`kanban_board`, `dashboard_insights`, `maintenance_banner`), admin pages (`/admin/features`, `/admin/users`), console commands (`api-tokens:issue`, `users:promote`, `tasks:overdue`, `inspire`), schedule, `cache.Flexible`, `r.Background`, and custom tracing spans (`tracing.Start`)
 
 6. **Fresh Frontend & Interactive Go Learning Tour**
-   - [ ] Clean, cohesive UI built completely from scratch with React 19 + TypeScript + Tailwind v4 + **shadcn/ui on Base UI (`@base-ui/react`)** + Inertia v3
-   - [ ] **Learning Mode** toggle with interactive source-code badges pointing to real Go files and line numbers in this repo
-   - [ ] `/learn` (verified `go.laravel.com@v0.1.0` feature matrix), `/compare` (Laravel PHP vs Laravel for Go), `/language` (Go basics for Laravel developers), and `/about`
-   - [ ] Inertia v3 client features: `<Form>`, `useForm`, `useFormContext`, `useHttp` assignee picker, `usePrefetch` / `cacheTags` / `invalidateCacheTags`, optimistic updates, `useProp` / `replaceProp`, `appendToProp`, `<InfiniteScroll>`, `<WhenVisible>`, `<Deferred>`, scroll regions, persistent layout + layout props, `useEcho` / `useEchoPresence`
+   - [x] Clean, cohesive UI built completely from scratch with React 19 + TypeScript + Tailwind v4 + **shadcn/ui on Base UI (`@base-ui/react`)** + Inertia v3
+   - [x] **Learning Mode** toggle with interactive source-code badges pointing to real Go files and line numbers in this repo
+   - [x] `/learn` (verified `go.laravel.com@v0.1.0` feature matrix), `/compare` (Laravel PHP vs Laravel for Go), `/language` (Go basics for Laravel developers), and `/about`
+   - [x] Inertia v3 client features: `<Form>`, `useForm`, `useFormContext`, `useHttp` assignee picker, `usePrefetch` / `cacheTags` / `invalidateCacheTags`, optimistic updates, `useProp` / `replaceProp`, `appendToProp`, `<InfiniteScroll>`, `<WhenVisible>`, `<Deferred>`, scroll regions, persistent layout + layout props, `useEcho` / `useEchoPresence`
 
 7. **Verification & Docs**
    - [ ] Comprehensive Go feature & unit tests (`go test ./...`) covering auth, policies, projects, tasks, checklists, attachments/scanner, comments/likes, exports, reports, jobs, workflows, notifications, API tokens, and admin
