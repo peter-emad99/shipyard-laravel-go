@@ -41,6 +41,8 @@ func (f *StoreTaskForm) Rules() validation.Rules {
 			string(models.PriorityHigh),
 			string(models.PriorityUrgent),
 		)),
+		rule.Field(&f.DueOn, rule.TodayOrAfter),
+		rule.Field(&f.AssigneeID, model.Exists[models.User]()),
 	)
 }
 
@@ -80,7 +82,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(support.NewProjectArchivedError("Unarchive this project before adding new tasks."))
 	}
 
-	form, err := r.Validate[StoreTaskForm]()
+	form, err := r.ValidateIn[StoreTaskForm]("task")
 	if err != nil {
 		return web.Fail(err)
 	}

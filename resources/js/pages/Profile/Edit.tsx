@@ -1,21 +1,19 @@
-import { Form, router, useForm, usePage } from '@inertiajs/react';
-import { CopyIcon, KeyRoundIcon, LogOutIcon, ShieldAlertIcon, Trash2Icon } from 'lucide-react';
+import { Form, Link, router, useForm, usePage, WhenMounted } from '@inertiajs/react';
+import { Check, Copy, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 
-import { LearnBadge } from '@/components/LearnBadge';
-import { userInitials } from '@/components/StatusBadge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Field } from '@/components/Field';
+import { SubmitButton, UploadProgress } from '@/components/FormParts';
+import { OptionSelect } from '@/components/OptionSelect';
+import { PageHeader, Panel } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { AppLayout } from '@/layouts/AppLayout';
-import type { Preferences, SharedProps, UserSummary } from '@/types/shipyard';
+import { Explain } from '@/learn/Explain';
+import type { Preferences, UserSummary } from '@/types/shipyard';
 
 interface Props {
     profile: UserSummary;
@@ -24,346 +22,286 @@ interface Props {
     preferences: Preferences;
 }
 
-export default function ProfileEdit({ profile, has_api_token, must_verify, preferences }: Props) {
-    const page = usePage<SharedProps>();
-    const newToken = typeof page.flash.api_token === 'string' ? page.flash.api_token : null;
-    const [copied, setCopied] = useState(false);
-
-    const profileForm = useForm<{ name: string; email: string; avatar: File | null }>({
-        name: profile.name,
-        email: profile.email,
-        avatar: null,
-    });
-
-    function saveProfile(e: React.FormEvent) {
-        e.preventDefault();
-        profileForm.post('/profile', {
-            forceFormData: true,
-            preserveScroll: true,
-        });
-    }
-
-    function updatePreferences(patch: Partial<Preferences>) {
-        router.patch('/preferences', patch, { preserveScroll: true });
-    }
-
-    async function copyToken() {
-        if (!newToken) return;
-        await navigator.clipboard.writeText(newToken);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    }
-
+export default function Edit({ profile, has_api_token, must_verify, preferences }: Props) {
     return (
-        <AppLayout
-            title="Profile & Security"
-            actions={<LearnBadge lessonId="profile-security" label="Auth & Bearer Guard" />}
-        >
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-                {must_verify && (
-                    <Alert>
-                        <AlertTitle>Email unverified</AlertTitle>
-                        <AlertDescription>
-                            Check your email or local queue logs for your verification link.
-                        </AlertDescription>
-                    </Alert>
-                )}
+        <>
+            <PageHeader
+                title="Profile & settings"
+                description="Each form below has its own error bag, so their validation errors never mix."
+            />
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Profile Information</CardTitle>
-                        <CardDescription>
-                            Update your display name, email address, and public avatar stored on the{' '}
-                            <code className="font-mono">public</code> disk.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={saveProfile} className="flex flex-col gap-5">
-                            <div className="flex items-center gap-4">
-                                <Avatar className="size-14">
-                                    {profile.avatar_url && <AvatarImage src={profile.avatar_url} alt={profile.name} />}
-                                    <AvatarFallback>{userInitials(profile.name)}</AvatarFallback>
-                                </Avatar>
-                                <div className="flex flex-col gap-1">
-                                    <Input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => profileForm.setData('avatar', e.target.files?.[0] ?? null)}
-                                        className="max-w-xs"
-                                    />
-                                    {profileForm.errors.avatar && (
-                                        <p className="text-xs text-destructive">{profileForm.errors.avatar}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <FieldGroup>
-                                <Field data-invalid={Boolean(profileForm.errors.name)}>
-                                    <FieldLabel htmlFor="profile-name">Name</FieldLabel>
-                                    <Input
-                                        id="profile-name"
-                                        value={profileForm.data.name}
-                                        onChange={(e) => profileForm.setData('name', e.target.value)}
-                                        required
-                                    />
-                                    {profileForm.errors.name && <FieldError>{profileForm.errors.name}</FieldError>}
-                                </Field>
-
-                                <Field data-invalid={Boolean(profileForm.errors.email)}>
-                                    <FieldLabel htmlFor="profile-email">Email</FieldLabel>
-                                    <Input
-                                        id="profile-email"
-                                        type="email"
-                                        value={profileForm.data.email}
-                                        onChange={(e) => profileForm.setData('email', e.target.value)}
-                                        required
-                                    />
-                                    {profileForm.errors.email && <FieldError>{profileForm.errors.email}</FieldError>}
-                                </Field>
-                            </FieldGroup>
-
-                            <div>
-                                <Button type="submit" disabled={profileForm.processing}>
-                                    {profileForm.processing && <Spinner data-icon="inline-start" />}
-                                    Save profile
-                                </Button>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Preferences</CardTitle>
-                        <CardDescription>
-                            Stored in a typed <code className="font-mono">db.JSON[models.Preferences]</code> column and
-                            updated with <code className="font-mono">PATCH /preferences</code>.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <p className="text-sm font-medium">Theme</p>
-                                <p className="text-xs text-muted-foreground">Choose your interface appearance.</p>
-                            </div>
-                            <ToggleGroup
-                                value={[preferences.theme]}
-                                onValueChange={(vals) =>
-                                    vals[0] && updatePreferences({ theme: vals[0] as Preferences['theme'] })
-                                }
-                                variant="outline"
-                                size="sm"
-                            >
-                                <ToggleGroupItem value="system">System</ToggleGroupItem>
-                                <ToggleGroupItem value="light">Light</ToggleGroupItem>
-                                <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-                            </ToggleGroup>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-4">
-                            <div>
-                                <p className="text-sm font-medium">Daily due-soon email digest</p>
-                                <p className="text-xs text-muted-foreground">
-                                    Receive email reminders when tasks are due tomorrow.
-                                </p>
-                            </div>
-                            <Switch
-                                checked={preferences.digest}
-                                onCheckedChange={(checked) => updatePreferences({ digest: checked })}
-                            />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-4">
-                            <div>
-                                <p className="text-sm font-medium">Learning Mode</p>
-                                <p className="text-xs text-muted-foreground">
-                                    Show interactive Go source code badges across Shipyard.
-                                </p>
-                            </div>
-                            <Switch
-                                checked={preferences.learning_mode}
-                                onCheckedChange={(checked) => updatePreferences({ learning_mode: checked })}
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
-                            <CardTitle className="flex items-center gap-2">
-                                <KeyRoundIcon className="size-4" />
-                                Personal API Token
-                            </CardTitle>
-                            <CardDescription>
-                                Authenticates <code className="font-mono">/api/me</code>,{' '}
-                                <code className="font-mono">/api/tasks</code>, and{' '}
-                                <code className="font-mono">/api/tasks/&#123;task&#125;/completion</code> via{' '}
-                                <code className="font-mono">auth.Via</code>.
-                            </CardDescription>
-                        </div>
-                        <Badge variant={has_api_token ? 'default' : 'outline'}>
-                            {has_api_token ? 'Active' : 'None'}
-                        </Badge>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        {newToken && (
-                            <Alert>
-                                <AlertTitle>Copy your new API token now</AlertTitle>
-                                <AlertDescription className="flex flex-col gap-2">
-                                    <p>Only its SHA-256 hash is stored in SQLite, so it cannot be displayed again.</p>
-                                    <div className="flex items-center gap-2">
-                                        <code className="flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs">
-                                            {newToken}
-                                        </code>
-                                        <Button size="xs" variant="outline" onClick={() => void copyToken()}>
-                                            <CopyIcon data-icon="inline-start" />
-                                            {copied ? 'Copied' : 'Copy'}
-                                        </Button>
-                                    </div>
-                                </AlertDescription>
-                            </Alert>
-                        )}
-
-                        <div className="flex flex-wrap gap-2">
-                            <Button size="sm" onClick={() => router.post('/api-token', {}, { preserveScroll: true })}>
-                                {has_api_token ? 'Rotate API token' : 'Generate API token'}
-                            </Button>
-                            {has_api_token && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => router.delete('/api-token', { preserveScroll: true })}
-                                >
-                                    Revoke token
-                                </Button>
-                            )}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <div className="grid gap-6 md:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Change Password</CardTitle>
-                            <CardDescription>
-                                Uses <code className="font-mono">auth.UpdatePassword</code> and logs out other devices.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Form action="/password" method="put" resetOnSuccess disableWhileProcessing>
-                                {({ errors, processing }) => (
-                                    <div className="flex flex-col gap-4">
-                                        <FieldGroup>
-                                            <Field data-invalid={Boolean(errors.current_password)}>
-                                                <FieldLabel htmlFor="current_password">Current password</FieldLabel>
-                                                <Input
-                                                    id="current_password"
-                                                    name="current_password"
-                                                    type="password"
-                                                    required
-                                                />
-                                                {errors.current_password && (
-                                                    <FieldError>{errors.current_password}</FieldError>
-                                                )}
-                                            </Field>
-                                            <Field data-invalid={Boolean(errors.password)}>
-                                                <FieldLabel htmlFor="new_password">New password</FieldLabel>
-                                                <Input id="new_password" name="password" type="password" required />
-                                                {errors.password && <FieldError>{errors.password}</FieldError>}
-                                            </Field>
-                                            <Field>
-                                                <FieldLabel htmlFor="new_password_confirmation">
-                                                    Confirm new password
-                                                </FieldLabel>
-                                                <Input
-                                                    id="new_password_confirmation"
-                                                    name="password_confirmation"
-                                                    type="password"
-                                                    required
-                                                />
-                                            </Field>
-                                        </FieldGroup>
-                                        <Button type="submit" size="sm" disabled={processing}>
-                                            {processing && <Spinner data-icon="inline-start" />}
-                                            Update password
-                                        </Button>
-                                    </div>
-                                )}
-                            </Form>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <LogOutIcon className="size-4" />
-                                Log Out Other Devices
-                            </CardTitle>
-                            <CardDescription>
-                                Rehashes your password with a new bcrypt salt so every other session expires
-                                immediately.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Form action="/other-sessions" method="delete" resetOnSuccess disableWhileProcessing>
-                                {({ errors, processing }) => (
-                                    <div className="flex flex-col gap-4">
-                                        <FieldGroup>
-                                            <Field data-invalid={Boolean(errors.password)}>
-                                                <FieldLabel htmlFor="other_sessions_password">
-                                                    Confirm current password
-                                                </FieldLabel>
-                                                <Input
-                                                    id="other_sessions_password"
-                                                    name="password"
-                                                    type="password"
-                                                    required
-                                                />
-                                                <FieldDescription>This browser stays signed in.</FieldDescription>
-                                                {errors.password && <FieldError>{errors.password}</FieldError>}
-                                            </Field>
-                                        </FieldGroup>
-                                        <Button type="submit" variant="outline" size="sm" disabled={processing}>
-                                            {processing && <Spinner data-icon="inline-start" />}
-                                            Log out other devices
-                                        </Button>
-                                    </div>
-                                )}
-                            </Form>
-                        </CardContent>
-                    </Card>
+            {must_verify && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                    Your email address isn’t verified yet.
+                    <Link href="/verify-email" method="post" as="button" className="font-medium underline">
+                        Resend verification link
+                    </Link>
                 </div>
+            )}
 
-                <Card className="border-destructive/40">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base text-destructive">
-                            <ShieldAlertIcon className="size-4" />
-                            Delete Account
-                        </CardTitle>
-                        <CardDescription>
-                            Permanently delete your account, owned projects, and sessions.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Form action="/profile" method="delete" disableWhileProcessing>
-                            {({ errors, processing }) => (
-                                <div className="flex flex-wrap items-end gap-3">
-                                    <Field className="max-w-xs flex-1" data-invalid={Boolean(errors.current_password)}>
-                                        <FieldLabel htmlFor="delete_password">Confirm password</FieldLabel>
-                                        <Input id="delete_password" name="current_password" type="password" required />
-                                        {errors.current_password && <FieldError>{errors.current_password}</FieldError>}
+            <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
+                <Explain id="profile.update">
+                    <Panel title="Profile">
+                        <Form
+                            action="/profile"
+                            method="post"
+                            errorBag="profile"
+                            disableWhileProcessing
+                            cancelOnUnmount
+                            options={{ async: true, preserveScroll: true }}
+                            transform={(data) => {
+                                const { avatar, ...rest } = data;
+                                return avatar instanceof File && avatar.size > 0 ? { ...rest, avatar } : rest;
+                            }}
+                            className="grid gap-4"
+                        >
+                            {({ errors }) => (
+                                <>
+                                    <div className="flex items-center gap-4">
+                                        <Avatar user={profile} className="size-14 text-base" />
+                                        <Field
+                                            label="Avatar"
+                                            error={errors.avatar}
+                                            hint="PNG or JPG up to 2 MB, stored on the public disk."
+                                            className="flex-1"
+                                        >
+                                            <Input type="file" name="avatar" accept="image/*" className="text-xs" />
+                                        </Field>
+                                    </div>
+                                    <UploadProgress />
+                                    <Field label="Name" error={errors.name}>
+                                        <Input name="name" defaultValue={profile.name} />
                                     </Field>
-                                    <Button type="submit" variant="destructive" size="sm" disabled={processing}>
-                                        <Trash2Icon data-icon="inline-start" />
-                                        Delete account
-                                    </Button>
-                                </div>
+                                    <Field
+                                        label="Email"
+                                        error={errors.email}
+                                        hint="Changing it sends a new verification link."
+                                    >
+                                        <Input type="email" name="email" defaultValue={profile.email} />
+                                    </Field>
+                                    <SubmitButton className="justify-self-start">Save profile</SubmitButton>
+                                </>
                             )}
                         </Form>
-                    </CardContent>
-                </Card>
+                    </Panel>
+                </Explain>
+
+                <Explain id="layout.learning">
+                    <Panel title="Preferences">
+                        <PreferencesForm preferences={preferences} />
+                    </Panel>
+                </Explain>
+
+                <Explain id="profile.security">
+                    <Panel title="Password">
+                        <Form
+                            action="/password"
+                            method="put"
+                            errorBag="password"
+                            disableWhileProcessing
+                            resetOnSuccess
+                            resetOnError
+                            options={{ preserveScroll: true }}
+                            className="grid gap-4"
+                        >
+                            {({ errors }) => (
+                                <>
+                                    <Field label="Current password" error={errors.current_password}>
+                                        <Input
+                                            type="password"
+                                            name="current_password"
+                                            autoComplete="current-password"
+                                        />
+                                    </Field>
+                                    <Field label="New password" error={errors.password}>
+                                        <Input type="password" name="password" autoComplete="new-password" />
+                                    </Field>
+                                    <Field label="Confirm new password" error={errors.password_confirmation}>
+                                        <Input
+                                            type="password"
+                                            name="password_confirmation"
+                                            autoComplete="new-password"
+                                        />
+                                    </Field>
+                                    <SubmitButton className="justify-self-start">Update password</SubmitButton>
+                                </>
+                            )}
+                        </Form>
+                    </Panel>
+                </Explain>
+
+                <Explain id="profile.api">
+                    <Panel title="API access">
+                        <ApiToken hasToken={has_api_token} />
+                    </Panel>
+                </Explain>
+
+                <Explain id="profile.security">
+                    <Panel title="Other browser sessions">
+                        <Form
+                            action="/other-sessions"
+                            method="delete"
+                            errorBag="sessions"
+                            resetOnSuccess
+                            options={{ preserveScroll: true }}
+                            className="grid gap-4"
+                        >
+                            {({ errors }) => (
+                                <>
+                                    <p className="text-sm text-muted-foreground">
+                                        Log out everywhere else. Confirm with your password.
+                                    </p>
+                                    <Field label="Password" error={errors.password}>
+                                        <Input type="password" name="password" />
+                                    </Field>
+                                    <SubmitButton variant="outline" className="justify-self-start">
+                                        Log out other sessions
+                                    </SubmitButton>
+                                </>
+                            )}
+                        </Form>
+                    </Panel>
+                </Explain>
+
+                <Panel title="Delete account" className="border-red-200 dark:border-red-900">
+                    <DeleteAccount />
+                </Panel>
             </div>
-        </AppLayout>
+        </>
+    );
+}
+
+function DeleteAccount() {
+    const form = useForm({ current_password: '' });
+
+    return (
+        <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">This removes your account and signs you out.</p>
+            <Field label="Password" error={form.errors.current_password}>
+                <Input
+                    type="password"
+                    autoComplete="current-password"
+                    value={form.data.current_password}
+                    onChange={(event) => form.setData('current_password', event.target.value)}
+                />
+            </Field>
+            <ConfirmDialog
+                title="Delete your account?"
+                description="Your account is removed and you’re signed out. This can’t be undone."
+                action="Delete account"
+                onConfirm={() =>
+                    form.delete('/profile', {
+                        errorBag: 'delete',
+                        preserveScroll: true,
+                        onError: () => form.reset(),
+                    })
+                }
+            >
+                <Button
+                    variant="destructive"
+                    disabled={form.processing || !form.data.current_password}
+                    className="justify-self-start"
+                >
+                    Delete account
+                </Button>
+            </ConfirmDialog>
+        </div>
+    );
+}
+
+function PreferencesForm({ preferences }: { preferences: Preferences }) {
+    const form = useForm({ theme: preferences.theme, digest: preferences.digest });
+
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.patch('/preferences', { preserveScroll: true });
+            }}
+            className="grid gap-4"
+        >
+            <Field label="Theme">
+                <OptionSelect
+                    options={[
+                        { value: 'system', label: 'System' },
+                        { value: 'light', label: 'Light' },
+                        { value: 'dark', label: 'Dark' },
+                    ]}
+                    value={form.data.theme}
+                    onValueChange={(theme) => form.setData('theme', theme as Preferences['theme'])}
+                />
+            </Field>
+            <div className="flex items-start gap-3">
+                <Switch
+                    id="digest"
+                    checked={form.data.digest}
+                    onCheckedChange={(digest) => form.setData('digest', digest)}
+                />
+                <div className="grid gap-1.5">
+                    <Label htmlFor="digest">Email me a daily digest of tasks due soon</Label>
+                    <p className="text-xs text-muted-foreground">
+                        Off means due-soon notices only go to your Inbox: <code>DueSoonNotice.Via</code> checks this per
+                        user.
+                    </p>
+                </div>
+            </div>
+            <div className="flex items-center gap-3">
+                <Button type="submit" disabled={form.processing || !form.isDirty}>
+                    Save preferences
+                </Button>
+                {form.recentlySuccessful && <span className="text-sm text-emerald-600">Saved ✓</span>}
+            </div>
+        </form>
+    );
+}
+
+function ApiToken({ hasToken }: { hasToken: boolean }) {
+    const { flash } = usePage();
+    const token = typeof flash?.api_token === 'string' ? flash.api_token : null;
+    const [copied, setCopied] = useState(false);
+
+    const copy = () => {
+        if (!token) return;
+        void navigator.clipboard?.writeText(token).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+        });
+    };
+
+    return (
+        <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+                A personal token for <code>/api/me</code>, <code>/api/tasks</code>, and{' '}
+                <code>POST /api/tasks/:id/completion</code>. Only a SHA-256 hash is stored.
+            </p>
+            {token && (
+                <div className="grid gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium">Copy it now. It won’t be shown again:</p>
+                        <Button type="button" variant="ghost" size="xs" onClick={copy}>
+                            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                            {copied ? 'Copied' : 'Copy'}
+                        </Button>
+                    </div>
+                    <code className="rounded bg-white/70 px-2 py-1 font-mono text-xs break-all dark:bg-black/30">
+                        {token}
+                    </code>
+                    <code className="rounded bg-zinc-900 px-2 py-1.5 font-mono text-[11px] break-all text-zinc-100">
+                        curl -H &quot;Authorization: Bearer {token}&quot;{' '}
+                        <WhenMounted>{() => window.location.origin}</WhenMounted>/api/tasks
+                    </code>
+                </div>
+            )}
+            <div className="flex gap-2">
+                <Button onClick={() => router.post('/api-token', {}, { preserveScroll: true })}>
+                    <KeyRound /> {hasToken ? 'Regenerate token' : 'Generate token'}
+                </Button>
+                {hasToken && (
+                    <Button variant="outline" onClick={() => router.delete('/api-token', { preserveScroll: true })}>
+                        Revoke
+                    </Button>
+                )}
+            </div>
+        </div>
     );
 }

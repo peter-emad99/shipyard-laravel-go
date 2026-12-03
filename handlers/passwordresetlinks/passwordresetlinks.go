@@ -11,7 +11,7 @@ import (
 )
 
 type ForgotPasswordForm struct {
-	Email string `json:"email"`
+	Email string `json:"email" transform:"lowercase"`
 }
 
 func (f *ForgotPasswordForm) Rules() validation.Rules {
@@ -34,6 +34,5 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "status", "If that email has an account, we've sent a password reset link.")
-	return web.Back()
+	return web.Back().With("status", "If that email has an account, we've sent a password reset link.")
 }

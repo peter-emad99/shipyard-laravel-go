@@ -1,77 +1,72 @@
 import { Form, Link } from '@inertiajs/react';
 
-import { Button } from '@/components/ui/button';
+import { Field } from '@/components/Field';
+import { SubmitButton } from '@/components/FormParts';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
-import { AuthLayout } from '@/layouts/AuthLayout';
+import { Label } from '@/components/ui/label';
+import { Explain } from '@/learn/Explain';
 
 export default function Login() {
     return (
-        <AuthLayout title="Log in to Shipyard" description="Sign in with your workspace email and password.">
-            <Form action="/login" method="post" disableWhileProcessing>
-                {({ errors, processing }) => (
-                    <div className="flex flex-col gap-5">
-                        <FieldGroup>
-                            <Field data-invalid={Boolean(errors.email)}>
-                                <FieldLabel htmlFor="email">Email</FieldLabel>
-                                <Input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    defaultValue="test@example.com"
-                                    autoComplete="username"
-                                    required
-                                    aria-invalid={Boolean(errors.email)}
-                                />
-                                {errors.email && <FieldError>{errors.email}</FieldError>}
-                            </Field>
+        <Explain id="auth.login">
+            <div className="grid gap-6">
+                <div className="grid gap-1">
+                    <h1 className="text-xl font-semibold">Welcome back</h1>
+                    <p className="text-sm text-muted-foreground">Log in to your Shipyard workspace.</p>
+                </div>
 
-                            <Field data-invalid={Boolean(errors.password)}>
-                                <div className="flex items-center justify-between">
-                                    <FieldLabel htmlFor="password">Password</FieldLabel>
-                                    <Link
-                                        href="/forgot-password"
-                                        className="text-xs text-muted-foreground hover:text-foreground"
-                                    >
-                                        Forgot password?
-                                    </Link>
-                                </div>
+                <Form
+                    action="/login"
+                    method="post"
+                    resetOnError={['password']}
+                    disableWhileProcessing
+                    className="grid gap-4"
+                >
+                    {({ errors }) => (
+                        <>
+                            <Field label="Email" error={errors.email}>
                                 <Input
-                                    id="password"
-                                    name="password"
+                                    type="email"
+                                    name="email"
+                                    autoComplete="email"
+                                    autoFocus
+                                    required
+                                    defaultValue="test@example.com"
+                                />
+                            </Field>
+                            <Field label="Password" error={errors.password}>
+                                <Input
                                     type="password"
-                                    defaultValue="password"
+                                    name="password"
                                     autoComplete="current-password"
                                     required
-                                    aria-invalid={Boolean(errors.password)}
+                                    defaultValue="password"
                                 />
-                                {errors.password && <FieldError>{errors.password}</FieldError>}
                             </Field>
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                    <Checkbox id="remember" name="remember" value="1" />
+                                    <Label htmlFor="remember" className="text-sm font-normal">
+                                        Remember me
+                                    </Label>
+                                </div>
+                                <Link href="/forgot-password" className="text-xs text-muted-foreground hover:underline">
+                                    Forgot password?
+                                </Link>
+                            </div>
+                            <SubmitButton className="w-full">Log in</SubmitButton>
+                        </>
+                    )}
+                </Form>
 
-                            <Field orientation="horizontal">
-                                <Checkbox id="remember" name="remember" value="true" />
-                                <FieldLabel htmlFor="remember" className="font-normal">
-                                    Remember me on this device
-                                </FieldLabel>
-                            </Field>
-                        </FieldGroup>
-
-                        <Button type="submit" disabled={processing} className="w-full">
-                            {processing && <Spinner data-icon="inline-start" />}
-                            Log in
-                        </Button>
-
-                        <p className="text-center text-xs text-muted-foreground">
-                            Need an account?{' '}
-                            <Link href="/register" className="font-medium text-foreground underline underline-offset-4">
-                                Create one
-                            </Link>
-                        </p>
-                    </div>
-                )}
-            </Form>
-        </AuthLayout>
+                <p className="text-center text-sm text-muted-foreground">
+                    New here?{' '}
+                    <Link href="/register" className="font-medium text-foreground underline">
+                        Create an account
+                    </Link>
+                </p>
+            </div>
+        </Explain>
     );
 }

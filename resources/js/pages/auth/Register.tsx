@@ -1,83 +1,83 @@
 import { Form, Link } from '@inertiajs/react';
 
-import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field } from '@/components/Field';
+import { SubmitButton } from '@/components/FormParts';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
-import { AuthLayout } from '@/layouts/AuthLayout';
+import { Label } from '@/components/ui/label';
+import { Explain } from '@/learn/Explain';
 
 export default function Register() {
     return (
-        <AuthLayout title="Create your account" description="Start tracking projects and exploring Laravel for Go.">
-            <Form action="/register" method="post" disableWhileProcessing>
-                {({ errors, processing }) => (
-                    <div className="flex flex-col gap-5">
-                        <FieldGroup>
-                            <Field data-invalid={Boolean(errors.name)}>
-                                <FieldLabel htmlFor="name">Name</FieldLabel>
-                                <Input
-                                    id="name"
-                                    name="name"
-                                    autoComplete="name"
-                                    required
-                                    aria-invalid={Boolean(errors.name)}
-                                />
-                                {errors.name && <FieldError>{errors.name}</FieldError>}
-                            </Field>
+        <Explain id="auth.register">
+            <div className="grid gap-6">
+                <div className="grid gap-1">
+                    <h1 className="text-xl font-semibold">Create your account</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Signing up starts the durable onboarding workflow and sends a verification email.
+                    </p>
+                </div>
 
-                            <Field data-invalid={Boolean(errors.email)}>
-                                <FieldLabel htmlFor="email">Email</FieldLabel>
-                                <Input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    autoComplete="username"
-                                    required
-                                    aria-invalid={Boolean(errors.email)}
-                                />
-                                {errors.email && <FieldError>{errors.email}</FieldError>}
+                <Form
+                    action="/register"
+                    method="post"
+                    resetOnError={['password', 'password_confirmation']}
+                    disableWhileProcessing
+                    className="grid gap-4"
+                >
+                    {({ errors }) => (
+                        <>
+                            <Field label="Name" error={errors.name}>
+                                <Input name="name" autoComplete="name" autoFocus required />
                             </Field>
-
-                            <Field data-invalid={Boolean(errors.password)}>
-                                <FieldLabel htmlFor="password">Password</FieldLabel>
+                            <Field label="Email" error={errors.email}>
+                                <Input type="email" name="email" autoComplete="email" required />
+                            </Field>
+                            <Field
+                                label="Password"
+                                error={errors.password}
+                                hint="At least 8 characters with letters and numbers."
+                            >
+                                <Input type="password" name="password" autoComplete="new-password" required />
+                            </Field>
+                            <Field label="Confirm password" error={errors.password_confirmation}>
                                 <Input
-                                    id="password"
-                                    name="password"
                                     type="password"
-                                    autoComplete="new-password"
-                                    required
-                                    aria-invalid={Boolean(errors.password)}
-                                />
-                                <FieldDescription>At least 8 characters with letters and numbers.</FieldDescription>
-                                {errors.password && <FieldError>{errors.password}</FieldError>}
-                            </Field>
-
-                            <Field>
-                                <FieldLabel htmlFor="password_confirmation">Confirm password</FieldLabel>
-                                <Input
-                                    id="password_confirmation"
                                     name="password_confirmation"
-                                    type="password"
                                     autoComplete="new-password"
                                     required
                                 />
                             </Field>
-                        </FieldGroup>
+                            <div className="grid gap-1">
+                                <div className="flex items-start gap-2">
+                                    <Checkbox
+                                        id="terms"
+                                        name="terms"
+                                        value="on"
+                                        className="mt-0.5"
+                                        aria-invalid={Boolean(errors.terms)}
+                                    />
+                                    <Label
+                                        htmlFor="terms"
+                                        className="text-xs leading-relaxed font-normal text-muted-foreground"
+                                    >
+                                        I accept the demo terms of service.
+                                    </Label>
+                                </div>
+                                {errors.terms && <span className="text-xs text-destructive">{errors.terms}</span>}
+                            </div>
+                            <SubmitButton className="w-full">Create account</SubmitButton>
+                        </>
+                    )}
+                </Form>
 
-                        <Button type="submit" disabled={processing} className="w-full">
-                            {processing && <Spinner data-icon="inline-start" />}
-                            Create account
-                        </Button>
-
-                        <p className="text-center text-xs text-muted-foreground">
-                            Already registered?{' '}
-                            <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
-                                Log in
-                            </Link>
-                        </p>
-                    </div>
-                )}
-            </Form>
-        </AuthLayout>
+                <p className="text-center text-sm text-muted-foreground">
+                    Already have an account?{' '}
+                    <Link href="/login" className="font-medium text-foreground underline">
+                        Log in
+                    </Link>
+                </p>
+            </div>
+        </Explain>
     );
 }

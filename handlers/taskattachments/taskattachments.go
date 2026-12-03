@@ -49,7 +49,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(support.NewProjectArchivedError("Unarchive this project before uploading attachments."))
 	}
 
-	form, err := r.Validate[StoreAttachmentForm]()
+	form, err := r.ValidateIn[StoreAttachmentForm]("attachment")
 	if err != nil {
 		return web.Fail(err)
 	}

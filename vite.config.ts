@@ -1,4 +1,5 @@
-import path from 'node:path';
+import { fileURLToPath, URL } from 'node:url';
+
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { wgslVitePlugin } from '@vgpu/wgsl/loader-vite';
@@ -7,25 +8,28 @@ import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
+    define: {
+        __PROJECT_ROOT__: JSON.stringify(fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '')),
+    },
     resolve: {
         alias: {
-            '@': path.resolve(import.meta.dirname, 'resources/js'),
+            '@': fileURLToPath(new URL('./resources/js', import.meta.url)),
         },
     },
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'resources/js/components/ui/**'],
+        ignorePatterns: ['.agents/**', 'public/**', 'bootstrap/ssr/**', 'storage/**', 'resources/js/components/ui/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/components/ui/**'],
+        ignorePatterns: ['.agents/**', '**/*.md', 'resources/views/**', 'resources/js/components/ui/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.tsx'],
-            refresh: false,
+            input: 'resources/js/app.tsx',
+            refresh: ['resources/views/**'],
             detectTls: false,
         }),
         inertia(),

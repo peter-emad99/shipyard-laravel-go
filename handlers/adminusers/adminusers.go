@@ -37,7 +37,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	page.WithQueryString()
+	page = page.WithQueryString().OnEachSide(1)
 
 	head.Merge(r, head.Head{Title: "Users"})
 

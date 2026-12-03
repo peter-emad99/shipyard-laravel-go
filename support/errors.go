@@ -3,6 +3,7 @@ package support
 import (
 	"net/http"
 
+	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 )
@@ -31,6 +32,8 @@ func (e *ProjectArchivedError) Respond(r *web.Request) *web.Response {
 	if r.ExpectsJSON() {
 		return web.JSON(map[string]string{"message": e.Message}).WithStatus(http.StatusLocked)
 	}
+
+	head.ErrorPage(r, http.StatusLocked)
 
 	return inertia.Render("Errors/ProjectArchived", inertia.Props{
 		"message": e.Message,

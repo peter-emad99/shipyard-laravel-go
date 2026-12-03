@@ -13,15 +13,18 @@ import (
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 	"go.laravel.com/search"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+	"go.laravel.com/workflow"
 
 	"app/actions"
 	"app/events"
 	"app/models"
 	"app/support"
+	"app/workflows"
 )
 
 type IndexFilters struct {
@@ -43,7 +46,7 @@ type CommentLikeSummary struct {
 
 type UpdateTaskForm struct {
 	Title      validation.Sometimes[string]     `json:"title"`
-	Body       validation.Sometimes[string]     `json:"body"`
+	Body       validation.Sometimes[*string]    `json:"body"`
 	Status     validation.Sometimes[string]     `json:"status"`
 	Priority   validation.Sometimes[string]     `json:"priority"`
 	AssigneeID validation.Sometimes[*int64]     `json:"assignee_id"`
@@ -66,6 +69,7 @@ func (f *UpdateTaskForm) Rules() validation.Rules {
 			string(models.PriorityHigh),
 			string(models.PriorityUrgent),
 		)),
+		rule.Field(&f.AssigneeID, model.Exists[models.User]()),
 	)
 }
 
@@ -88,6 +92,8 @@ func Index(r *web.Request) *web.Response {
 	q := model.Query[models.Task]().
 		With("project", "assignee", "creator").
 		WithCount("comments", "checklist").
+		OrderBy("completed_at").
+		OrderBy("due_on").
 		OrderByDesc("id")
 
 	if !user.IsAdmin {
@@ -112,23 +118,30 @@ func Index(r *web.Request) *web.Response {
 		q = q.WhereEq("priority", filters.Priority)
 	}
 
+	var page *pagination.Paginator[models.Task]
 	if term := strings.TrimSpace(filters.Query); term != "" {
-		keys, err := search.Query[models.Task](term).Limit(200).Keys(r)
+		matchingIDs, err := q.Pluck[int64](r, "id")
 		if err != nil {
 			return web.Fail(err)
 		}
-		if len(keys) == 0 {
-			q = q.WhereEq("id", -1)
+		if len(matchingIDs) == 0 {
+			page, err = model.Query[models.Task]().WhereEq("id", -1).Paginate(r, r.Page(12))
 		} else {
-			q = q.WhereIn("id", keys)
+			page, err = search.Query[models.Task](term).
+				WhereIn("id", matchingIDs).
+				With("project", "assignee", "creator").
+				Paginate(r, r.Page(12))
+		}
+		if err != nil {
+			return web.Fail(err)
+		}
+	} else {
+		page, err = q.Paginate(r, r.Page(12))
+		if err != nil {
+			return web.Fail(err)
 		}
 	}
-
-	page, err := q.Paginate(r, r.Page(12))
-	if err != nil {
-		return web.Fail(err)
-	}
-	page.WithQueryString()
+	page = page.WithQueryString().OnEachSide(1)
 
 	head.Merge(r, head.Head{Title: "Tasks"})
 
@@ -181,48 +194,74 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	taskID := task.ID
-	userID := user.ID
-	taskChannel := broadcast.Private(fmt.Sprintf("tasks.%d", taskID))
-
-	commentsTotal, err := model.Query[models.Comment]().WhereEq("task_id", taskID).Count(r)
+	memberRows, err := model.Related[models.User](&project, "members").OrderBy("users.name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
+	members := make([]models.UserSummary, 0, len(memberRows))
+	for _, m := range memberRows {
+		members = append(members, m.Summary())
+	}
 
-	commentsWindow, err := loadCommentsWindow(r, taskID, query.Before, 10)
-	if err != nil {
-		return web.Fail(err)
+	taskID := task.ID
+	userID := user.ID
+	before := query.Before
+	taskChannel := broadcast.Private(fmt.Sprintf("tasks.%d", taskID))
+
+	commentsProp := inertia.Lazy(func(ctx context.Context) ([]models.CommentEntry, error) {
+		return loadCommentsWindow(ctx, taskID, before, 10)
+	}).Merge().MatchOn("id")
+	if before > 0 {
+		commentsProp = commentsProp.Prepend()
 	}
 
 	head.Merge(r, head.Head{Title: task.Title})
 
 	return inertia.Render("Tasks/Show", inertia.Props{
 		"project": project,
+		"members": members,
+		"me":      user.Summary(),
 		"can": map[string]bool{
 			"update": canUpdate && !project.IsArchived(),
 			"delete": canDelete,
-			"review": canReview && task.Status == models.StatusReview,
+			"review": canReview,
 		},
+		"review_pending": inertia.Lazy(func(ctx context.Context) (bool, error) {
+			_, ok, err := workflow.WaitingFor(ctx, workflows.ReviewDecisionToken(taskID))
+			return ok, err
+		}).LiveOn(taskChannel, events.TaskChanged{}),
+		"checks_pending": inertia.Lazy(func(ctx context.Context) (bool, error) {
+			_, ok, err := workflow.WaitingFor(ctx, workflows.ReviewChecksToken(taskID))
+			return ok, err
+		}).LiveOn(taskChannel, events.TaskChanged{}),
+		"checklist": inertia.Lazy(func(ctx context.Context) ([]models.ChecklistItem, error) {
+			return model.Query[models.ChecklistItem]().WhereEq("task_id", taskID).OrderBy("id").Get(ctx)
+		}).LiveOn(taskChannel, events.TaskChanged{}),
 		"task": inertia.Lazy(func(ctx context.Context) (models.Task, error) {
 			return model.Query[models.Task]().
-				With("project", "creator", "assignee", "checklist", "attachments").
+				With("project", "creator", "assignee", "checklist", "attachments.user").
 				Find(ctx, taskID)
 		}).LiveOn(taskChannel, events.TaskChanged{}),
-		"comments":       inertia.Merge(commentsWindow).Prepend().MatchOn("id"),
-		"comments_total": commentsTotal,
+		"comments": commentsProp,
+		"comments_total": inertia.Lazy(func(ctx context.Context) (int, error) {
+			return model.Query[models.Comment]().WhereEq("task_id", taskID).Count(ctx)
+		}),
 		"likes": inertia.Lazy(func(ctx context.Context) ([]CommentLikeSummary, error) {
 			return loadLikesSummary(ctx, taskID, userID)
 		}).LiveOn(taskChannel, events.CommentLikesChanged{}),
-		"activity": inertia.Optional(func(ctx context.Context) ([]models.Activity, error) {
-			return model.Query[models.Activity]().
-				With("user").
+		"activity": inertia.Defer(func(ctx context.Context) ([]models.ActivityEntry, error) {
+			list, err := model.Query[models.Activity]().
+				With("user", "subject").
 				WhereEq("subject_type", "task").
 				WhereEq("subject_id", taskID).
 				OrderByDesc("id").
 				Limit(20).
 				Get(ctx)
-		}),
+			if err != nil {
+				return nil, err
+			}
+			return models.DescribeActivities(ctx, list), nil
+		}).LiveOn(taskChannel, events.TaskChanged{}),
 	})
 }
 
@@ -257,7 +296,11 @@ func Update(r *web.Request) *web.Response {
 		values["title"] = form.Title.Value
 	}
 	if form.Body.Present {
-		values["body"] = form.Body.Value
+		if form.Body.Value != nil {
+			values["body"] = *form.Body.Value
+		} else {
+			values["body"] = ""
+		}
 	}
 	if form.Status.Present {
 		values["status"] = form.Status.Value
@@ -313,7 +356,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "toast", "Task deleted.")
+	inertia.Flash(r, "toast", fmt.Sprintf("Deleted %q.", task.Title))
 	return web.RedirectRoute("projects.show", "project", &project)
 }
 

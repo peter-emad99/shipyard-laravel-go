@@ -21,7 +21,7 @@ type ReviewForm struct {
 func (f *ReviewForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Decision, rule.Required, rule.In("approve", "changes")),
-		rule.Field(&f.Note, rule.Max(1000)),
+		rule.Field(&f.Note, rule.When(f.Decision == "changes", rule.Required), rule.Max(1000)),
 	)
 }
 
@@ -36,7 +36,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[ReviewForm]()
+	form, err := r.ValidateIn[ReviewForm]("review")
 	if err != nil {
 		return web.Fail(err)
 	}

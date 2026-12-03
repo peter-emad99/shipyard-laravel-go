@@ -42,11 +42,9 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if _, err := model.Query[models.Project]().WhereEq("id", project.ID).Update(r, db.Values{"archived_at": nil}); err != nil {
+	if err := model.Update(r, &project, db.Values{"archived_at": nil}); err != nil {
 		return web.Fail(err)
 	}
-	project.ArchivedAt = nil
-	_ = models.RecordProjectActivity(r, project.ID, &models.CurrentUser(r).ID, "restored project from archive")
 
 	actions.ForgetDashboardStats(r, models.CurrentUser(r).ID)
 	inertia.Flash(r, "toast", "Project restored.")

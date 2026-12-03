@@ -48,22 +48,15 @@ func Index(r *web.Request) *web.Response {
 		}
 	}
 
-	taskKeys, err := searchpkg.Query[models.Task](term).Limit(50).Keys(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
 	tasks := []models.Task{}
-	if len(taskKeys) > 0 && (user.IsAdmin || len(allowedProjectIDs) > 0) {
-		tq := model.Query[models.Task]().
+	if user.IsAdmin || len(allowedProjectIDs) > 0 {
+		sq := searchpkg.Query[models.Task](term).
 			With("project", "assignee").
-			WhereIn("id", taskKeys).
-			OrderByDesc("id").
 			Limit(20)
 		if !user.IsAdmin {
-			tq = tq.WhereIn("project_id", allowedProjectIDs)
+			sq = sq.WhereIn("project_id", allowedProjectIDs)
 		}
-		tasks, err = tq.Get(r)
+		tasks, err = sq.Get(r)
 		if err != nil {
 			return web.Fail(err)
 		}

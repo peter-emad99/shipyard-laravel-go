@@ -22,7 +22,7 @@ func (f *UpdatePasswordForm) Rules() validation.Rules {
 }
 
 func Update(r *web.Request) *web.Response {
-	form, err := r.Validate[UpdatePasswordForm]()
+	form, err := r.ValidateIn[UpdatePasswordForm]("password")
 	if err != nil {
 		return web.Fail(err)
 	}

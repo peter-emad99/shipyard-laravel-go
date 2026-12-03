@@ -203,7 +203,8 @@ func TestTasksChecklistDuplicateCommentsLikesAndAttachments(t *testing.T) {
 			Name:    "evil.txt",
 			Content: []byte("X5O!EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"),
 		}).
-		AssertRedirectBackWithErrors("file")
+		AssertRedirectBack().
+		AssertInvalidIn("attachment", "file")
 
 	client.ActingAs(&owner).
 		From(fmt.Sprintf("/tasks/%d", task.ID)).

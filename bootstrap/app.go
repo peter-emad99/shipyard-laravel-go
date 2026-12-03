@@ -109,13 +109,13 @@ func share(r *web.Request) (inertia.Props, error) {
 		"preferences": nil,
 	}
 
-	maintenance, err := feature.Active(r, features.MaintenanceBanner)
+	globalFlags, err := feature.All(r)
 	if err != nil {
 		return nil, err
 	}
 
-	featureProps := map[string]bool{
-		"maintenance_banner": maintenance,
+	featureProps := map[string]any{
+		"maintenance_banner": globalFlags["maintenance_banner"] == true,
 		"kanban_board":       false,
 		"dashboard_insights": false,
 	}
@@ -133,16 +133,13 @@ func share(r *web.Request) (inertia.Props, error) {
 		authProp["verified"] = user.EmailVerifiedAt != nil
 		authProp["preferences"] = user.Preferences.V
 
-		kanban, err := feature.For(user).Active(r, features.KanbanBoard)
+		userFlags, err := feature.For(user).All(r)
 		if err != nil {
 			return nil, err
 		}
-		insights, err := feature.For(user).Active(r, features.DashboardInsights)
-		if err != nil {
-			return nil, err
+		for name, val := range userFlags {
+			featureProps[name] = val
 		}
-		featureProps["kanban_board"] = kanban
-		featureProps["dashboard_insights"] = insights
 
 		userID := user.ID
 		userChannel := broadcast.Private(fmt.Sprintf("users.%d", userID))
@@ -163,6 +160,7 @@ func renderError(r *web.Request, err error) *web.Response {
 	}
 
 	if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+		head.ErrorPage(r, http.StatusTooManyRequests)
 		seconds := max(int(tooMany.RetryAfter.Seconds()), 1)
 		return inertia.Render("Errors/TooManyAttempts", inertia.Props{
 			"seconds": seconds,

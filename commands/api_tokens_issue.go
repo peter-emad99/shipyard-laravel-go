@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
@@ -29,7 +30,7 @@ func (*IssueAPIToken) Arguments() []laravel.Argument {
 }
 
 func (*IssueAPIToken) Run(ctx context.Context, c *console.Console) error {
-	email := c.Args[0]
+	email := strings.ToLower(strings.TrimSpace(c.Args[0]))
 	user, err := model.Query[models.User]().WhereEq("email", email).First(ctx)
 	if err != nil {
 		return fmt.Errorf("user %q not found: %w", email, err)
@@ -40,9 +41,7 @@ func (*IssueAPIToken) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	c.Info(fmt.Sprintf("Issued API token for %s (%s):", user.Name, user.Email))
-	c.Line(plain)
-	c.Line("")
-	c.Line(fmt.Sprintf(`curl -H "Authorization: Bearer %s" http://localhost:8000/api/me`, plain))
+	c.Success(fmt.Sprintf("Issued API token for %s (%s)", user.Name, user.Email))
+	c.Note(fmt.Sprintf("%s\n\ncurl -H \"Authorization: Bearer %s\" http://localhost:8000/api/me", plain, plain), "Personal API Token")
 	return nil
 }

@@ -185,15 +185,16 @@ func broadcastNewComment(ctx context.Context, evt model.Created[models.Comment])
 
 func broadcastDeletedComment(ctx context.Context, evt model.Deleted[models.Comment]) error {
 	comment := evt.Model
+	_ = event.Dispatch(broadcast.ToOthers(ctx), events.CommentDeleted{
+		TaskID:    comment.TaskID,
+		CommentID: comment.ID,
+	})
+
 	task, err := model.Find[models.Task](ctx, comment.TaskID)
 	if err != nil {
 		return nil
 	}
 
-	_ = event.Dispatch(broadcast.ToOthers(ctx), events.CommentDeleted{
-		TaskID:    task.ID,
-		CommentID: comment.ID,
-	})
 	_ = event.Dispatch(broadcast.ToOthers(ctx), events.TaskChanged{
 		ProjectID: task.ProjectID,
 		TaskID:    task.ID,

@@ -29,13 +29,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "status", "A fresh verification link has been sent to your email address.")
-	return web.Back()
+	return web.Back().With("status", "A fresh verification link has been sent to your email address.")
 }
 
 func Verify(r *web.Request) *web.Response {
 	if _, err := auth.VerifyEmail[models.User](r); err != nil {
-		return web.Fail(err)
+		return web.Redirect("/verify-email").
+			With("status", "That verification link is invalid or has expired. Request a fresh one below.")
 	}
 
 	inertia.Flash(r, "toast", "Your email address has been verified.")

@@ -2,6 +2,7 @@ package taskcompletions
 
 import (
 	"go.laravel.com/auth"
+	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -23,6 +24,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	inertia.Flash(r, "toast", "Task completed.")
 	return web.Back()
 }
 
@@ -40,5 +42,6 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	inertia.Flash(r, "toast", "Task reopened.")
 	return web.Back()
 }

@@ -5,12 +5,14 @@ import (
 	"time"
 
 	"go.laravel.com/cache"
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/feature"
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/task"
 	"go.laravel.com/tracing"
 	"go.laravel.com/web"
@@ -47,8 +49,8 @@ type DashboardInsights struct {
 
 type Pulse struct {
 	ServerTime  string `json:"server_time"`
-	PendingJobs int    `json:"pending_jobs"`
-	RunningJobs int    `json:"running_jobs"`
+	PendingJobs *int64 `json:"pending_jobs"`
+	RunningJobs *int64 `json:"running_jobs"`
 }
 
 type Tip struct {
@@ -88,17 +90,21 @@ func Show(r *web.Request) *web.Response {
 				Limit(6).
 				Get(ctx)
 		}),
-		"activity": inertia.Defer(func(ctx context.Context) ([]models.Activity, error) {
+		"activity": inertia.Defer(func(ctx context.Context) ([]models.ActivityEntry, error) {
 			return dashboardActivities(ctx, userID, isAdmin, 15)
 		}, "feed"),
 		"pulse": inertia.Lazy(func(ctx context.Context) (Pulse, error) {
-			pending, _ := db.Table("jobs").WhereNull("reserved_at").Count(ctx)
-			running, _ := db.Table("jobs").WhereNotNull("reserved_at").Count(ctx)
-			return Pulse{
-				ServerTime:  date.Now(ctx).UTC().Format(time.RFC3339),
-				PendingJobs: pending,
-				RunningJobs: running,
-			}, nil
+			pulse := Pulse{
+				ServerTime: date.Now(ctx).UTC().Format("15:04:05 UTC"),
+			}
+			conn := config.From(ctx).Queue.Default
+			if sizes, ok, err := queue.From(ctx).Sizes(ctx, conn, ""); err == nil && ok {
+				pending := sizes.Pending + sizes.Delayed
+				running := sizes.Reserved
+				pulse.PendingJobs = &pending
+				pulse.RunningJobs = &running
+			}
+			return pulse, nil
 		}),
 		"tips": inertia.Once([]Tip{
 			{
@@ -194,15 +200,25 @@ func computeInsights(ctx context.Context, userID int64, isAdmin bool) (Dashboard
 		return DashboardInsights{ByStatus: []StatusCount{}, Busiest: []BusiestProject{}}, nil
 	}
 
-	byStatus, err := db.Select[StatusCount](ctx, `
+	rows, err := db.Select[StatusCount](ctx, `
 		select status, count(*) as count
 		from tasks
 		where project_id in (?)
 		group by status
-		order by status asc
 	`, db.In(ids))
 	if err != nil {
 		return DashboardInsights{}, err
+	}
+
+	counts := make(map[string]int, len(rows))
+	for _, row := range rows {
+		counts[row.Status] = row.Count
+	}
+	byStatus := []StatusCount{
+		{Status: string(models.StatusTodo), Count: counts[string(models.StatusTodo)]},
+		{Status: string(models.StatusInProgress), Count: counts[string(models.StatusInProgress)]},
+		{Status: string(models.StatusReview), Count: counts[string(models.StatusReview)]},
+		{Status: string(models.StatusDone), Count: counts[string(models.StatusDone)]},
 	}
 
 	projects, err := model.Query[models.Project]().
@@ -237,10 +253,10 @@ func computeInsights(ctx context.Context, userID int64, isAdmin bool) (Dashboard
 	}, nil
 }
 
-func dashboardActivities(ctx context.Context, userID int64, isAdmin bool, limit int) ([]models.Activity, error) {
+func dashboardActivities(ctx context.Context, userID int64, isAdmin bool, limit int) ([]models.ActivityEntry, error) {
 	projectIDs, err := userActiveProjectIDs(ctx, userID, isAdmin)
 	if err != nil || len(projectIDs) == 0 {
-		return []models.Activity{}, err
+		return []models.ActivityEntry{}, err
 	}
 
 	taskRows, err := db.Select[struct {
@@ -255,8 +271,8 @@ func dashboardActivities(ctx context.Context, userID int64, isAdmin bool, limit 
 		taskIDs = append(taskIDs, row.ID)
 	}
 
-	return model.Query[models.Activity]().
-		With("user").
+	list, err := model.Query[models.Activity]().
+		With("user", "subject").
 		WhereGroup(func(sub *model.Builder[models.Activity]) *model.Builder[models.Activity] {
 			sub = sub.WhereGroup(func(p *model.Builder[models.Activity]) *model.Builder[models.Activity] {
 				return p.WhereEq("subject_type", "project").WhereIn("subject_id", projectIDs)
@@ -271,6 +287,11 @@ func dashboardActivities(ctx context.Context, userID int64, isAdmin bool, limit 
 		OrderByDesc("id").
 		Limit(limit).
 		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return models.DescribeActivities(ctx, list), nil
 }
 
 func userActiveProjectIDs(ctx context.Context, userID int64, isAdmin bool) ([]int64, error) {

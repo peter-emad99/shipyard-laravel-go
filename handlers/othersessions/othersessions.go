@@ -19,7 +19,7 @@ func (f *LogoutOthersForm) Rules() validation.Rules {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	form, err := r.Validate[LogoutOthersForm]()
+	form, err := r.ValidateIn[LogoutOthersForm]("sessions")
 	if err != nil {
 		return web.Fail(err)
 	}

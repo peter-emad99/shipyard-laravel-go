@@ -71,22 +71,23 @@ func Show(r *web.Request) *web.Response {
 			if err != nil {
 				return err
 			}
+			if !ok {
+				return nil
+			}
 
-			if ok {
-				raw, err := json.Marshal(progress)
-				if err != nil {
+			raw, err := json.Marshal(progress)
+			if err != nil {
+				return err
+			}
+			payload := string(raw)
+			if payload != last {
+				last = payload
+				if err := send(web.Event{Name: "progress", Data: payload}); err != nil {
 					return err
 				}
-				payload := string(raw)
-				if payload != last {
-					last = payload
-					if err := send(web.Event{Name: "progress", Data: payload}); err != nil {
-						return err
-					}
-				}
-				if progress.State == "done" || progress.State == "failed" {
-					return nil
-				}
+			}
+			if progress.State == "done" || progress.State == "failed" {
+				return nil
 			}
 
 			select {

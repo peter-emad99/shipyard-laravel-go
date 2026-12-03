@@ -1,52 +1,60 @@
-import { Link } from '@inertiajs/react';
-import { ArrowRightIcon } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
 
+import { PageHeader, Panel } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { AppLayout } from '@/layouts/AppLayout';
+import { Explain } from '@/learn/Explain';
 
 export default function About() {
+    const { auth } = usePage().props;
+
     return (
-        <AppLayout title="About Shipyard">
-            <div className="mx-auto flex max-w-3xl flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>What is Shipyard?</CardTitle>
-                        <CardDescription>
-                            A full-stack team task tracker and interactive tour of Laravel for Go + Inertia v3.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4 text-sm leading-relaxed text-muted-foreground">
-                        <p>
-                            Shipyard demonstrates how idiomatic Laravel for Go (
-                            <code className="font-mono">go.laravel.com@v0.1.0</code>) pairs with Inertia v3, React 19,
-                            Tailwind CSS v4, and shadcn/ui on Base UI to build a responsive, real-time application
-                            without maintaining a separate REST client layer.
-                        </p>
-                        <p>
-                            This page itself is registered directly via{' '}
-                            <code className="font-mono">route.Inertia(&quot;/about&quot;, &quot;About&quot;)</code> and
-                            wrapped with{' '}
-                            <code className="font-mono">
-                                middleware.CacheHeaders&#123;Public: true, MaxAge: 5 * time.Minute&#125;
-                            </code>
-                            .
-                        </p>
-                        <div className="flex flex-wrap gap-2 pt-2">
-                            <Button size="sm" render={<Link href="/learn" />}>
-                                Browse Feature Matrix
-                                <ArrowRightIcon data-icon="inline-end" />
-                            </Button>
-                            <Button variant="outline" size="sm" render={<Link href="/compare" />}>
-                                Compare PHP vs Go
-                            </Button>
-                            <Button variant="outline" size="sm" render={<Link href="/language" />}>
-                                Go Basics for Laravel Devs
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-        </AppLayout>
+        <>
+            <PageHeader
+                title="About Shipyard"
+                description="A real-time team task tracker built as a live guided tour of Laravel for Go and Inertia v3."
+                actions={
+                    <Button nativeButton={false} render={<Link href={auth.user ? '/dashboard' : '/login'} />}>
+                        {auth.user ? 'Open the dashboard' : 'Log in to the demo'}
+                    </Button>
+                }
+            />
+
+            <Explain id="public.about" className="max-w-3xl">
+                <Explain id="public.head">
+                    <Panel title="What powers this app">
+                        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                            <div>
+                                <dt className="font-medium">Backend</dt>
+                                <dd className="text-muted-foreground">
+                                    Laravel for Go (<code>go.laravel.com@v0.1.0</code>) with SQLite, models, policies,
+                                    queues, workflows, notifications, SSE, search, and Reverb WebSockets.
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-medium">Frontend</dt>
+                                <dd className="text-muted-foreground">
+                                    Inertia v3 + React 19 + TypeScript + Tailwind CSS v4 + shadcn Base UI components,
+                                    persistent layouts, optimistic updates, instant visits, and SSR.
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-medium">This page’s route</dt>
+                                <dd className="text-muted-foreground">
+                                    Registered with <code>route.Inertia(&quot;/about&quot;, &quot;About&quot;)</code>{' '}
+                                    and public cache headers (<code>Cache-Control: public, max-age=300</code>).
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-medium">Learning mode</dt>
+                                <dd className="text-muted-foreground">
+                                    Toggle Learning mode in the sidebar to highlight how each section is built and read
+                                    the running app’s real Go and React source code.
+                                </dd>
+                            </div>
+                        </dl>
+                    </Panel>
+                </Explain>
+            </Explain>
+        </>
     );
 }

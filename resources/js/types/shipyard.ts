@@ -1,6 +1,7 @@
 export type MemberRole = 'owner' | 'editor' | 'viewer';
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done';
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+export type ProjectColor = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet';
 
 export interface Preferences {
     theme: 'system' | 'light' | 'dark';
@@ -18,7 +19,7 @@ export interface UserSummary {
 export interface RecentProject {
     name: string;
     slug: string;
-    color: string;
+    color: ProjectColor;
 }
 
 export interface SharedProps {
@@ -32,9 +33,10 @@ export interface SharedProps {
         preferences: Preferences | null;
     };
     features: {
-        maintenance_banner: boolean;
-        kanban_board: boolean;
-        dashboard_insights: boolean;
+        maintenance_banner?: boolean;
+        kanban_board?: boolean;
+        dashboard_insights?: boolean;
+        [key: string]: boolean | string | undefined;
     };
     unread?: number;
     recent_projects?: RecentProject[];
@@ -46,9 +48,9 @@ export interface Project {
     name: string;
     slug: string;
     description: string | null;
-    color: string;
+    color: ProjectColor;
     webhook_url: string | null;
-    wait_for_checks: boolean;
+    wait_for_checks?: boolean;
     archived_at: string | null;
     created_at: string;
     updated_at: string;
@@ -57,13 +59,15 @@ export interface Project {
     tasks_count?: number;
     open_tasks_count?: number;
     members_count?: number;
+    pending?: boolean;
 }
 
 export interface ProjectMember {
     id: number;
     name: string;
     email: string;
-    avatar_path: string | null;
+    avatar_path?: string | null;
+    avatar_url?: string | null;
     join: {
         role: MemberRole;
         created_at: string;
@@ -85,7 +89,7 @@ export interface ProjectStats {
 }
 
 export interface ChecklistItem {
-    id?: number;
+    id: number;
     task_id?: number;
     title: string;
     done: boolean;
@@ -98,6 +102,7 @@ export interface Attachment {
     name: string;
     size: number;
     created_at: string;
+    user?: UserSummary;
 }
 
 export interface Task {
@@ -121,6 +126,7 @@ export interface Task {
     comments_count?: number;
     attachments_count?: number;
     checklist_count?: number;
+    pending?: boolean;
 }
 
 export interface CommentEntry {
@@ -138,14 +144,25 @@ export interface CommentLikeSummary {
     mine: boolean;
 }
 
-export interface Activity {
+export interface ActivitySubject {
+    kind: string;
+    title: string;
+    url: string;
+}
+
+export interface ActivityEntry {
     id: number;
-    user_id: number | null;
-    subject_type: string;
-    subject_id: number;
     description: string;
+    when: string;
     created_at: string;
-    user?: UserSummary | null;
+    user: UserSummary | null;
+    subject: ActivitySubject;
+}
+
+export interface ChangeEvent {
+    actor_id: number | null;
+    actor: string | null;
+    summary: string | null;
 }
 
 export interface InboxItem {
@@ -158,12 +175,21 @@ export interface InboxItem {
     created_at: string;
 }
 
+export interface PaginatorLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
 export interface Paginator<T> {
     data: T[];
     current_page: number;
     last_page: number;
     per_page: number;
+    from: number | null;
+    to: number | null;
     total: number;
+    links: PaginatorLink[];
     next_page_url: string | null;
     prev_page_url: string | null;
 }
@@ -215,7 +241,7 @@ export interface LatestProjectActivity {
     project_id: number;
     project_name: string;
     project_slug: string;
-    color: string;
+    color: ProjectColor;
     description: string | null;
     actor_name: string | null;
     happened_at: string | null;
@@ -225,6 +251,7 @@ export interface AdminUserRow {
     id: number;
     name: string;
     email: string;
+    avatar_url?: string | null;
     email_verified_at: string | null;
     is_admin: boolean;
     created_at: string;

@@ -12,13 +12,13 @@ import (
 )
 
 var allowedBinaryExts = map[string]bool{
-	".png":  true,
-	".jpg":  true,
-	".jpeg": true,
-	".gif":  true,
-	".webp": true,
-	".pdf":  true,
-	".zip":  true,
+	"png":  true,
+	"jpg":  true,
+	"jpeg": true,
+	"gif":  true,
+	"webp": true,
+	"pdf":  true,
+	"zip":  true,
 }
 
 var allowedTextExts = map[string]bool{
@@ -36,11 +36,11 @@ func (AttachmentFile) Validate(_ context.Context, field validation.Field) error 
 		return nil
 	}
 
-	ext := strings.ToLower(filepath.Ext(upload.Name()))
-	if allowedBinaryExts[ext] {
+	if sniffed := strings.ToLower(strings.TrimPrefix(upload.Extension(), ".")); allowedBinaryExts[sniffed] {
 		return nil
 	}
 
+	ext := strings.ToLower(filepath.Ext(upload.Name()))
 	if allowedTextExts[ext] {
 		file, err := upload.Open()
 		if err != nil {

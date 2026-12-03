@@ -31,7 +31,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[StoreCommentForm]()
+	form, err := r.ValidateIn[StoreCommentForm]("comment")
 	if err != nil {
 		return web.Fail(err)
 	}

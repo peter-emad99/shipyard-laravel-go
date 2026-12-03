@@ -62,9 +62,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/help", func(*web.Request) *web.Response {
 		return inertia.Location("https://inertiajs.com/docs/v3")
 	})
-	route.Get("/docs", func(*web.Request) *web.Response {
-		return web.Redirect("/learn").WithStatus(http.StatusMovedPermanently)
-	})
+	route.PermanentRedirect("/docs", "/learn")
 
 	if cfg.App.Debug {
 		route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {

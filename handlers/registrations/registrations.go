@@ -15,8 +15,9 @@ import (
 
 type RegisterForm struct {
 	Name     string `json:"name"`
-	Email    string `json:"email"`
+	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
+	Terms    bool   `json:"terms"`
 }
 
 func (f *RegisterForm) Rules() validation.Rules {
@@ -24,6 +25,7 @@ func (f *RegisterForm) Rules() validation.Rules {
 		rule.Field(&f.Name, rule.Required, rule.Max(120)),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), model.Unique[models.User]()),
 		rule.Field(&f.Password, rule.Required, rule.Password, hash.Password, rule.Confirmed),
+		rule.Field(&f.Terms, rule.Accepted),
 	)
 }
 

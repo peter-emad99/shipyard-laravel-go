@@ -9,8 +9,8 @@ import (
 )
 
 func Schedule(_ context.Context, s *schedule.Schedule) {
-	s.Job(jobs.SendDueReminders{}).DailyAt("08:00").OnOneRunner()
-	s.Job(jobs.SnapshotProjects{}).DailyAt("23:55").OnOneRunner()
+	s.Job(jobs.SendDueReminders{}).Name("due-reminders").DailyAt("08:00").OnOneRunner()
+	s.Job(jobs.SnapshotProjects{}).Name("project-snapshots").DailyAt("23:55").OnOneRunner()
 	s.Command("tasks:overdue --quiet").Hourly().WithoutOverlapping()
 	s.Command("workflow:recover").EveryFiveMinutes()
 	s.Command("workflow:prune").Daily()

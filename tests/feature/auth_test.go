@@ -26,6 +26,7 @@ func TestUsersCanRegisterVerifyAndLogin(t *testing.T) {
 		"email":                 {"ada@example.com"},
 		"password":              {"secret123"},
 		"password_confirmation": {"secret123"},
+		"terms":                 {"on"},
 	}).AssertRedirect("/dashboard")
 
 	client.AssertDatabaseHas("users", db.Values{

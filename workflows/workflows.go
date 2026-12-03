@@ -26,10 +26,19 @@ func StartTaskReview(ctx context.Context, task *models.Task) error {
 }
 
 func CancelTaskReview(ctx context.Context, taskID int64, reason string) error {
-	info, ok, err := workflow.WaitingFor(ctx, ReviewDecisionToken(taskID))
-	if err != nil || !ok {
+	if info, ok, err := workflow.WaitingFor(ctx, ReviewDecisionToken(taskID)); err != nil {
+		return err
+	} else if ok {
+		_, err = workflow.Cancel(ctx, info.ID, reason)
 		return err
 	}
-	_, err = workflow.Cancel(ctx, info.ID, reason)
-	return err
+
+	if info, ok, err := workflow.WaitingFor(ctx, ReviewChecksToken(taskID)); err != nil {
+		return err
+	} else if ok {
+		_, err = workflow.Cancel(ctx, info.ID, reason)
+		return err
+	}
+
+	return nil
 }

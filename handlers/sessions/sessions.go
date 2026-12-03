@@ -14,7 +14,7 @@ import (
 )
 
 type LoginForm struct {
-	Email    string `json:"email"`
+	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
 	Remember bool   `json:"remember"`
 }

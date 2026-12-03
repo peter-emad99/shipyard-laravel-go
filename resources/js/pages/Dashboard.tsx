@@ -1,44 +1,15 @@
-import { Deferred, Link, usePoll } from '@inertiajs/react';
-import {
-    ActivityIcon,
-    AlertCircleIcon,
-    ArrowRightIcon,
-    CalendarClockIcon,
-    CheckCircle2Icon,
-    FolderKanbanIcon,
-    LightbulbIcon,
-    RadioIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { Deferred, Link, usePage, usePoll } from '@inertiajs/react';
+import { Activity, AlertTriangle, CheckCircle2, FolderKanban, ListTodo, Radio, Sparkles } from 'lucide-react';
 
-import { LearnBadge } from '@/components/LearnBadge';
+import { ActivityFeed, FeedSkeleton } from '@/components/ActivityFeed';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
-import { PriorityBadge, ProjectDot, StatusBadge } from '@/components/StatusBadge';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Skeleton } from '@/components/ui/skeleton';
-import { AppLayout } from '@/layouts/AppLayout';
-import type { Activity, Task } from '@/types/shipyard';
-
-interface DashboardStats {
-    projects: number;
-    open: number;
-    overdue: number;
-    done_this_week: number;
-}
-
-interface DashboardInsights {
-    by_status: { status: string; count: number }[];
-    busiest: { id: number; name: string; slug: string; color: string; open_tasks: number }[];
-}
-
-interface Pulse {
-    server_time: string;
-    pending_jobs: number;
-    running_jobs: number;
-}
+import { PageHeader, Panel, Skeleton } from '@/components/PageHeader';
+import { PageLink } from '@/components/PageLink';
+import { DueDate, PriorityLabel, StatusBadge } from '@/components/TaskBadges';
+import { Explain } from '@/learn/Explain';
+import { colorDot, statusLabel } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { ActivityEntry, Task, TaskStatus } from '@/types/shipyard';
 
 interface Tip {
     title: string;
@@ -47,265 +18,281 @@ interface Tip {
 }
 
 interface Props {
-    stats: DashboardStats;
+    stats: { projects: number; open: number; overdue: number; done_this_week: number };
     due_soon: Task[];
-    activity?: Activity[];
-    insights?: DashboardInsights;
-    pulse: Pulse;
+    activity?: ActivityEntry[];
+    insights?: {
+        by_status: { status: TaskStatus; count: number }[];
+        busiest: { id: number; name: string; slug: string; color: string; open_tasks: number }[];
+    };
+    pulse: { server_time: string; pending_jobs: number | null; running_jobs: number | null };
     tips: Tip[];
 }
 
 export default function Dashboard({ stats, due_soon, activity, insights, pulse, tips }: Props) {
-    const [polling, setPolling] = useState(false);
-    const { start, stop } = usePoll(5000, { only: ['pulse'] }, { autoStart: false });
-
-    function togglePulse() {
-        if (polling) {
-            stop();
-            setPolling(false);
-        } else {
-            start();
-            setPolling(true);
-        }
-    }
-
-    const kpis = [
-        { label: 'Active Projects', value: stats.projects, icon: FolderKanbanIcon },
-        { label: 'Assigned Open', value: stats.open, icon: CalendarClockIcon },
-        { label: 'Overdue', value: stats.overdue, icon: AlertCircleIcon },
-        { label: 'Done This Week', value: stats.done_this_week, icon: CheckCircle2Icon },
-    ];
+    const { auth, features } = usePage().props;
+    const { polling } = usePoll(5000, { only: ['pulse'] });
 
     return (
-        <AppLayout
-            title="Dashboard"
-            actions={
-                <div className="flex items-center gap-2">
-                    <LearnBadge lessonId="dashboard-cache" label="Cache & Concurrency" />
-                    <Button variant="outline" size="sm" onClick={togglePulse}>
-                        <RadioIcon data-icon="inline-start" className={polling ? 'text-emerald-500' : undefined} />
-                        {polling ? 'Live pulse on' : 'Poll pulse'}
-                    </Button>
-                    <NewProjectDialog />
+        <>
+            <PageHeader
+                title={`Good to see you, ${auth.user?.name.split(' ')[0]}`}
+                description="Everything assigned to you across your projects."
+                actions={<NewProjectDialog />}
+            />
+
+            <Explain id="dashboard.stats">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <Stat icon={FolderKanban} label="Active projects" value={stats.projects} href="/projects" />
+                    <Stat icon={ListTodo} label="Open tasks" value={stats.open} href="/tasks" />
+                    <Stat
+                        icon={AlertTriangle}
+                        label="Overdue"
+                        value={stats.overdue}
+                        tone={stats.overdue > 0 ? 'danger' : undefined}
+                    />
+                    <Stat icon={CheckCircle2} label="Done this week" value={stats.done_this_week} tone="success" />
                 </div>
-            }
-        >
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {kpis.map((kpi) => {
-                    const Icon = kpi.icon;
-                    return (
-                        <Card key={kpi.label}>
-                            <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardDescription>{kpi.label}</CardDescription>
-                                <Icon className="size-4 text-muted-foreground" />
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-3xl font-semibold tracking-tight">{kpi.value}</p>
-                            </CardContent>
-                        </Card>
-                    );
-                })}
-            </div>
+            </Explain>
 
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
-                            <CardTitle>Due soon</CardTitle>
-                            <CardDescription>Your next open tasks ordered by due date.</CardDescription>
-                        </div>
-                        <Button variant="ghost" size="sm" render={<Link href="/tasks" />}>
-                            All tasks
-                            <ArrowRightIcon data-icon="inline-end" />
-                        </Button>
-                    </CardHeader>
-                    <CardContent>
-                        {due_soon.length === 0 ? (
-                            <Empty>
-                                <EmptyHeader>
-                                    <EmptyTitle>All caught up</EmptyTitle>
-                                    <EmptyDescription>You have no open tasks assigned right now.</EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
-                        ) : (
-                            <div className="flex flex-col divide-y divide-border">
-                                {due_soon.map((task) => (
-                                    <Link
-                                        key={task.id}
-                                        href={`/tasks/${task.id}`}
-                                        prefetch
-                                        className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-muted/40"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-sm font-medium">{task.title}</p>
-                                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                                {task.project && (
-                                                    <span className="flex items-center gap-1.5">
-                                                        <ProjectDot color={task.project.color} />
-                                                        {task.project.name}
-                                                    </span>
-                                                )}
-                                                {task.due_on && <span>Due {task.due_on}</span>}
-                                            </div>
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-1.5">
-                                            <PriorityBadge priority={task.priority} />
-                                            <StatusBadge status={task.status} />
-                                        </div>
-                                    </Link>
-                                ))}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
-                            <CardTitle className="flex items-center gap-2">
-                                Insights
-                                <LearnBadge lessonId="dashboard-insights" label="Deferred + Flag" />
-                            </CardTitle>
-                            <CardDescription>Gated by feature flag &amp; deferred with Rescue().</CardDescription>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred
-                            data="insights"
-                            fallback={
-                                <div className="flex flex-col gap-3">
-                                    <Skeleton className="h-5 w-full" />
-                                    <Skeleton className="h-5 w-4/5" />
-                                    <Skeleton className="h-5 w-3/4" />
-                                </div>
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+                <div className="grid grid-cols-1 content-start gap-6 xl:col-span-2">
+                    <Explain id="dashboard.stats">
+                        <Panel
+                            title="Up next for you"
+                            action={
+                                <Link href="/tasks" className="text-xs text-muted-foreground hover:underline">
+                                    All tasks →
+                                </Link>
                             }
                         >
-                            {insights ? (
-                                <div className="flex flex-col gap-4">
-                                    <div className="flex flex-col gap-2">
-                                        <p className="text-xs font-medium text-muted-foreground">Tasks by status</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {insights.by_status.map((row) => (
-                                                <div
-                                                    key={row.status}
-                                                    className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs"
-                                                >
-                                                    <span className="capitalize text-muted-foreground">
-                                                        {row.status.replace('_', ' ')}
-                                                    </span>
-                                                    <span className="font-mono font-semibold">{row.count}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex flex-col gap-2">
-                                        <p className="text-xs font-medium text-muted-foreground">Busiest projects</p>
-                                        {insights.busiest.map((proj) => (
-                                            <Link
-                                                key={proj.id}
-                                                href={`/projects/${proj.slug}`}
-                                                prefetch
-                                                className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted/50"
-                                            >
-                                                <span className="flex items-center gap-2 truncate">
-                                                    <ProjectDot color={proj.color} />
-                                                    <span className="truncate font-medium">{proj.name}</span>
-                                                </span>
-                                                <Badge variant="secondary">{proj.open_tasks} open</Badge>
-                                            </Link>
-                                        ))}
-                                    </div>
-                                </div>
+                            {due_soon.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Nothing open. Enjoy the quiet. 🌊</p>
                             ) : (
-                                <p className="text-xs text-muted-foreground">
-                                    Insights are turned off for your account. Enable{' '}
-                                    <code className="font-mono">dashboard_insights</code> in Admin → Feature Flags.
-                                </p>
-                            )}
-                        </Deferred>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <ActivityIcon className="size-4" />
-                            Recent Activity
-                        </CardTitle>
-                        <CardDescription>
-                            Loaded asynchronously via deferred prop group &quot;feed&quot;.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred
-                            data="activity"
-                            fallback={
-                                <div className="flex flex-col gap-2.5">
-                                    <Skeleton className="h-4 w-full" />
-                                    <Skeleton className="h-4 w-5/6" />
-                                    <Skeleton className="h-4 w-2/3" />
-                                </div>
-                            }
-                        >
-                            {activity && activity.length > 0 ? (
-                                <ul className="flex flex-col gap-2.5 text-sm">
-                                    {activity.map((item) => (
-                                        <li key={item.id} className="flex items-baseline justify-between gap-3">
-                                            <span className="min-w-0 truncate">
-                                                <span className="font-medium">{item.user?.name ?? 'System'}</span>{' '}
-                                                <span className="text-muted-foreground">{item.description}</span>
-                                            </span>
-                                            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                                                {new Date(item.created_at).toLocaleDateString()}
-                                            </span>
+                                <ul className="divide-y">
+                                    {due_soon.map((task) => (
+                                        <li key={task.id}>
+                                            <PageLink
+                                                href={`/tasks/${task.id}`}
+                                                className="flex items-center gap-3 py-2.5 hover:bg-accent/50"
+                                            >
+                                                <span
+                                                    className={cn(
+                                                        'size-2 shrink-0 rounded-full',
+                                                        task.project && colorDot[task.project.color],
+                                                    )}
+                                                />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block truncate text-sm font-medium">
+                                                        {task.title}
+                                                    </span>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {task.project?.name}
+                                                    </span>
+                                                </span>
+                                                <PriorityLabel priority={task.priority} />
+                                                <DueDate due={task.due_on} completed={task.completed_at} />
+                                                <StatusBadge status={task.status} />
+                                            </PageLink>
                                         </li>
                                     ))}
                                 </ul>
-                            ) : (
-                                <p className="text-xs text-muted-foreground">No recent activity yet.</p>
                             )}
-                        </Deferred>
-                    </CardContent>
-                </Card>
+                        </Panel>
+                    </Explain>
 
-                <div className="flex flex-col gap-4">
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-sm">Queue &amp; Server Pulse</CardTitle>
-                            <CardDescription className="font-mono text-[11px]">{pulse.server_time}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex gap-3 text-xs">
-                            <Badge variant="outline">Pending jobs: {pulse.pending_jobs}</Badge>
-                            <Badge variant="outline">Running: {pulse.running_jobs}</Badge>
-                        </CardContent>
-                    </Card>
+                    <Explain id="dashboard.activity">
+                        <Panel
+                            title={
+                                <span className="inline-flex items-center gap-2">
+                                    <Activity className="size-4" /> Team activity
+                                </span>
+                            }
+                        >
+                            <Deferred data="activity" fallback={<FeedSkeleton />}>
+                                <ActivityFeed entries={activity ?? []} />
+                            </Deferred>
+                        </Panel>
+                    </Explain>
+                </div>
 
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-sm">
-                                <LightbulbIcon className="size-4 text-amber-500" />
-                                Guided Tour Tips
-                            </CardTitle>
-                            <CardDescription>Cached once per day via inertia.Once().</CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-2.5">
-                            {tips.map((tip) => (
-                                <Link
-                                    key={tip.title}
-                                    href={tip.href}
-                                    className="flex flex-col gap-0.5 rounded-md border border-border p-2.5 text-xs transition-colors hover:bg-muted/50"
+                <div className="grid grid-cols-1 content-start gap-6">
+                    <Explain id="dashboard.insights">
+                        <Panel
+                            title={
+                                <span className="inline-flex items-center gap-2">
+                                    <Sparkles className="size-4" /> Insights
+                                </span>
+                            }
+                        >
+                            {features.dashboard_insights === true ? (
+                                <Deferred
+                                    data="insights"
+                                    fallback={<InsightsSkeleton />}
+                                    rescue={
+                                        <p className="text-sm text-destructive">
+                                            Insights failed to load, but the rest of the page is fine.
+                                        </p>
+                                    }
                                 >
-                                    <span className="font-medium">{tip.title}</span>
-                                    <span className="text-muted-foreground">{tip.body}</span>
-                                </Link>
-                            ))}
-                        </CardContent>
-                    </Card>
+                                    {insights && <Insights insights={insights} />}
+                                </Deferred>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    The <code>dashboard_insights</code> flag is off for you. It turns on for verified
+                                    users, and admins can flip it.
+                                </p>
+                            )}
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="dashboard.pulse">
+                        <Panel
+                            title={
+                                <span className="inline-flex items-center gap-2">
+                                    <Radio className={cn('size-4', polling && 'text-emerald-500')} /> System pulse
+                                </span>
+                            }
+                            action={<span className="text-[10px] text-muted-foreground">polls every 5s</span>}
+                        >
+                            <dl className="grid grid-cols-3 gap-2 text-center">
+                                <PulseValue label="Server time" value={pulse.server_time} />
+                                <PulseValue label="Queued jobs" value={pulse.pending_jobs ?? '—'} />
+                                <PulseValue label="Running" value={pulse.running_jobs ?? '—'} />
+                            </dl>
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="dashboard.tips">
+                        <Panel title="Tips">
+                            <ul className="grid gap-2.5 text-sm text-muted-foreground">
+                                {tips.map((tip) => (
+                                    <li key={tip.title} className="flex gap-2">
+                                        <span>💡</span>
+                                        <Link href={tip.href} className="hover:text-foreground">
+                                            <span className="font-medium text-foreground">{tip.title}:</span> {tip.body}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Panel>
+                    </Explain>
                 </div>
             </div>
-        </AppLayout>
+        </>
+    );
+}
+
+function Stat({
+    icon: Icon,
+    label,
+    value,
+    href,
+    tone,
+}: {
+    icon: typeof Activity;
+    label: string;
+    value: number;
+    href?: string;
+    tone?: 'danger' | 'success';
+}) {
+    const body = (
+        <div className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-sm transition hover:shadow">
+            <span
+                className={cn(
+                    'flex size-10 items-center justify-center rounded-lg bg-muted',
+                    tone === 'danger' && 'bg-red-100 text-red-600 dark:bg-red-950',
+                    tone === 'success' && 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950',
+                )}
+            >
+                <Icon className="size-5" />
+            </span>
+            <span>
+                <span className="block text-2xl font-semibold tabular-nums">{value}</span>
+                <span className="text-xs text-muted-foreground">{label}</span>
+            </span>
+        </div>
+    );
+
+    return href ? <Link href={href}>{body}</Link> : body;
+}
+
+function PulseValue({ label, value }: { label: string; value: string | number }) {
+    return (
+        <div className="rounded-lg bg-muted/60 p-2">
+            <dd className="font-mono text-xs font-semibold tabular-nums">{value}</dd>
+            <dt className="text-[10px] text-muted-foreground">{label}</dt>
+        </div>
+    );
+}
+
+function InsightsSkeleton() {
+    return (
+        <div className="grid gap-4">
+            <Skeleton className="h-3 w-full rounded-full" />
+            <div className="grid grid-cols-2 gap-1">
+                {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="flex h-4 items-center">
+                        <Skeleton className="h-3 w-3/4" />
+                    </div>
+                ))}
+            </div>
+            <div className="grid gap-1">
+                <div className="flex h-4 items-center">
+                    <Skeleton className="h-3 w-28" />
+                </div>
+                {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex h-5 items-center">
+                        <Skeleton className="h-3.5 w-full" />
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function Insights({ insights }: { insights: NonNullable<Props['insights']> }) {
+    const total = insights.by_status.reduce((sum, row) => sum + row.count, 0) || 1;
+    const colors: Record<TaskStatus, string> = {
+        todo: 'bg-zinc-400',
+        in_progress: 'bg-blue-500',
+        review: 'bg-amber-500',
+        done: 'bg-emerald-500',
+    };
+
+    return (
+        <div className="grid gap-4">
+            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+                {insights.by_status.map((row) => (
+                    <span
+                        key={row.status}
+                        className={colors[row.status]}
+                        style={{ width: `${(row.count / total) * 100}%` }}
+                        title={`${statusLabel(row.status)}: ${row.count}`}
+                    />
+                ))}
+            </div>
+            <ul className="grid grid-cols-2 gap-1 text-xs">
+                {insights.by_status.map((row) => (
+                    <li key={row.status} className="flex items-center gap-1.5">
+                        <span className={cn('size-2 rounded-full', colors[row.status])} /> {statusLabel(row.status)}
+                        <span className="ml-auto font-medium tabular-nums">{row.count}</span>
+                    </li>
+                ))}
+            </ul>
+            <div className="grid gap-1">
+                <p className="text-xs font-medium text-muted-foreground">Busiest projects</p>
+                {insights.busiest.map((project) => (
+                    <Link
+                        key={project.slug}
+                        href={`/projects/${project.slug}`}
+                        className="flex justify-between text-sm hover:underline"
+                    >
+                        {project.name}{' '}
+                        <span className="text-muted-foreground tabular-nums">{project.open_tasks} open</span>
+                    </Link>
+                ))}
+            </div>
+        </div>
     );
 }

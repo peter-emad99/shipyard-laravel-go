@@ -21,6 +21,7 @@ import (
 	"app/models"
 	"app/notifications"
 	"app/services"
+	"app/support"
 )
 
 type ReviewDecision struct {
@@ -29,17 +30,12 @@ type ReviewDecision struct {
 	Note       string `json:"note"`
 }
 
-type ReviewChecksResult struct {
-	Passed bool   `json:"passed"`
-	Note   string `json:"note"`
-}
-
 func ReviewDecisionToken(taskID int64) workflow.Token[ReviewDecision] {
 	return workflow.Token[ReviewDecision](fmt.Sprintf("tasks.%d.review", taskID))
 }
 
-func ReviewChecksToken(taskID int64) workflow.Token[ReviewChecksResult] {
-	return workflow.Token[ReviewChecksResult](fmt.Sprintf("tasks.%d.checks", taskID))
+func ReviewChecksToken(taskID int64) workflow.Token[map[string]any] {
+	return workflow.Token[map[string]any](fmt.Sprintf("tasks.%d.checks", taskID))
 }
 
 type ReviewTask struct {
@@ -129,22 +125,25 @@ func (w ReviewTask) Handle(run *workflow.Run) error {
 		if err != nil {
 			return err
 		}
-		if !arrived || !res.Passed {
-			return run.Do("mark checks failed", func(ctx context.Context) error {
-				task, err := model.Find[models.Task](ctx, w.TaskID)
-				if err != nil {
-					return nil
-				}
-				if err := model.Update(ctx, &task, db.Values{"status": models.StatusInProgress}); err != nil {
-					return err
-				}
-				c := models.Comment{
-					TaskID: task.ID,
-					UserID: project.OwnerID,
-					Body:   "Changes requested: the project's automated checks failed.",
-				}
-				return model.Create(ctx, &c)
-			})
+		if arrived {
+			if passed, ok := res["passed"].(bool); ok && !passed {
+				return run.Do("mark checks failed", func(ctx context.Context) error {
+					ctx = support.WithActor(ctx, project.OwnerID)
+					task, err := model.Find[models.Task](ctx, w.TaskID)
+					if err != nil {
+						return nil
+					}
+					if err := model.Update(ctx, &task, db.Values{"status": models.StatusInProgress}); err != nil {
+						return err
+					}
+					c := models.Comment{
+						TaskID: task.ID,
+						UserID: project.OwnerID,
+						Body:   "Changes requested: the project's automated checks failed.",
+					}
+					return model.Create(ctx, &c)
+				})
+			}
 		}
 	}
 
@@ -185,6 +184,8 @@ func (w ReviewTask) Handle(run *workflow.Run) error {
 	inbox := run.Inbox(decisionTok)
 	approvers := map[int64]bool{}
 
+	var lastReviewerID int64
+
 	for len(approvers) < needed {
 		decision, arrived, err := inbox.NextWithin(72 * time.Hour)
 		if err != nil {
@@ -210,6 +211,7 @@ func (w ReviewTask) Handle(run *workflow.Run) error {
 
 		if !decision.Approved {
 			return run.Do("apply changes requested", func(ctx context.Context) error {
+				ctx = support.WithActor(ctx, decision.ReviewerID)
 				task, err := model.Find[models.Task](ctx, w.TaskID)
 				if err != nil {
 					return nil
@@ -234,9 +236,11 @@ func (w ReviewTask) Handle(run *workflow.Run) error {
 			continue
 		}
 		approvers[decision.ReviewerID] = true
+		lastReviewerID = decision.ReviewerID
 		count := len(approvers)
 
 		if err := run.Do(fmt.Sprintf("record approval %d", count), func(ctx context.Context) error {
+			ctx = support.WithActor(ctx, decision.ReviewerID)
 			comment := models.Comment{
 				TaskID: w.TaskID,
 				UserID: decision.ReviewerID,
@@ -249,6 +253,9 @@ func (w ReviewTask) Handle(run *workflow.Run) error {
 	}
 
 	return run.Do("complete approved task", func(ctx context.Context) error {
+		if lastReviewerID > 0 {
+			ctx = support.WithActor(ctx, lastReviewerID)
+		}
 		task, err := model.Find[models.Task](ctx, w.TaskID)
 		if err != nil {
 			return nil

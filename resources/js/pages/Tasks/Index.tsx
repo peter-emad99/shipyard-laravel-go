@@ -1,196 +1,244 @@
-import { Link, router } from '@inertiajs/react';
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from 'lucide-react';
-import { useState } from 'react';
+import { router } from '@inertiajs/react';
+import { Plus, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
-import { PriorityBadge, ProjectDot, StatusBadge } from '@/components/StatusBadge';
+import { Avatar } from '@/components/Avatar';
+import { OptionSelect } from '@/components/OptionSelect';
+import { PageHeader } from '@/components/PageHeader';
+import { cacheTag, PageLink } from '@/components/PageLink';
+import { Pagination } from '@/components/Pagination';
+import { DueDate, PriorityLabel } from '@/components/TaskBadges';
+import { NewTaskInProjectDialog } from '@/components/tasks/NewTaskInProjectDialog';
+import { priorityOptions, statusOptions } from '@/components/tasks/options';
+import { TaskLink } from '@/components/tasks/TaskLink';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AppLayout } from '@/layouts/AppLayout';
-import type { Paginator, Task } from '@/types/shipyard';
+import { Explain } from '@/learn/Explain';
+import { colorDot } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Paginator, Priority, Project, Task, TaskStatus } from '@/types/shipyard';
 
-interface Props {
-    tasks: Paginator<Task>;
-    filters: {
-        q: string;
-        status: string;
-        priority: string;
-        scope: string;
-    };
+interface Filters {
+    q: string;
+    status: string;
+    priority: string;
+    scope: 'assigned' | 'created' | 'all';
 }
 
-export default function TasksIndex({ tasks, filters }: Props) {
-    const [q, setQ] = useState(filters.q);
+export default function Index({
+    tasks,
+    filters,
+    projects,
+}: {
+    tasks: Paginator<Task>;
+    filters: Filters;
+    projects: Pick<Project, 'name' | 'slug' | 'color'>[];
+}) {
+    const [q, setQ] = useState(filters.q ?? '');
+    const first = useRef(true);
 
-    function apply(patch: Partial<Props['filters']>) {
-        const next = { ...filters, ...patch };
+    const visit = (changes: Partial<Filters>) => {
+        const next = { ...filters, q, ...changes };
         router.get(
             '/tasks',
             {
-                scope: next.scope || undefined,
+                q: next.q || undefined,
                 status: next.status || undefined,
                 priority: next.priority || undefined,
-                q: next.q || undefined,
+                scope: next.scope === 'assigned' ? undefined : next.scope,
             },
-            { preserveState: true, replace: true },
+            { preserveState: true, preserveScroll: true, replace: true, only: ['tasks', 'filters'] },
         );
-    }
+    };
+
+    const setStatus = (task: Task, status: TaskStatus) =>
+        router.patch(
+            `/tasks/${task.id}`,
+            { status },
+            {
+                only: ['tasks'],
+                invalidateCacheTags: cacheTag.work,
+                preserveScroll: true,
+                optimistic: (props) => {
+                    const page = props.tasks as Paginator<Task>;
+                    const completed_at = status === 'done' ? new Date().toISOString() : null;
+                    return {
+                        tasks: {
+                            ...page,
+                            data: page.data.map((row) => (row.id === task.id ? { ...row, status, completed_at } : row)),
+                        },
+                    };
+                },
+                onError: (errors) => toast.error(Object.values(errors)[0]),
+                onHttpException: () => {
+                    toast.error('You can’t change this task.');
+                    return false;
+                },
+            },
+        );
+
+    useEffect(() => {
+        if (first.current) {
+            first.current = false;
+            return;
+        }
+        const timer = setTimeout(() => visit({ q }), 300);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [q]);
 
     return (
-        <AppLayout title="Tasks">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <Tabs value={filters.scope || 'assigned'} onValueChange={(v) => apply({ scope: v })}>
-                    <TabsList>
-                        <TabsTrigger value="assigned">Assigned to me</TabsTrigger>
-                        <TabsTrigger value="created">Created by me</TabsTrigger>
-                        <TabsTrigger value="all">All workspace</TabsTrigger>
-                    </TabsList>
-                </Tabs>
+        <>
+            <PageHeader
+                title="Tasks"
+                description={
+                    filters.q
+                        ? `Search results for “${filters.q}” (full-text search engine)`
+                        : 'Filter, search, and page through tasks.'
+                }
+                actions={
+                    projects.length > 0 && (
+                        <NewTaskInProjectDialog projects={projects}>
+                            <Button>
+                                <Plus /> New task
+                            </Button>
+                        </NewTaskInProjectDialog>
+                    )
+                }
+            />
 
+            <Explain id="tasks.index" className="grid gap-4">
                 <div className="flex flex-wrap items-center gap-2">
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            apply({ q });
-                        }}
-                        className="relative"
+                    <Tabs
+                        value={filters.scope || 'assigned'}
+                        onValueChange={(scope) => visit({ scope: scope as Filters['scope'] })}
                     >
-                        <SearchIcon className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
+                        <TabsList>
+                            <TabsTrigger value="assigned">Assigned to me</TabsTrigger>
+                            <TabsTrigger value="created">Created by me</TabsTrigger>
+                            <TabsTrigger value="all">All</TabsTrigger>
+                        </TabsList>
+                    </Tabs>
+                    <div className="relative min-w-56 flex-1">
+                        <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
                         <Input
                             value={q}
-                            onChange={(e) => setQ(e.target.value)}
-                            placeholder="Search tasks..."
-                            className="w-48 pl-8"
+                            onChange={(event) => setQ(event.target.value)}
+                            placeholder="Search titles and descriptions…"
+                            aria-label="Search tasks"
+                            className="bg-card pl-9"
                         />
-                    </form>
-
-                    <Select
-                        value={filters.status || 'all'}
-                        onValueChange={(v) => apply({ status: v === 'all' ? '' : (v ?? '') })}
-                    >
-                        <SelectTrigger size="sm" className="w-32">
-                            <SelectValue placeholder="Status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectItem value="all">All statuses</SelectItem>
-                                <SelectItem value="todo">To do</SelectItem>
-                                <SelectItem value="in_progress">In progress</SelectItem>
-                                <SelectItem value="review">In review</SelectItem>
-                                <SelectItem value="done">Done</SelectItem>
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
-
-                    <Select
-                        value={filters.priority || 'all'}
-                        onValueChange={(v) => apply({ priority: v === 'all' ? '' : (v ?? '') })}
-                    >
-                        <SelectTrigger size="sm" className="w-32">
-                            <SelectValue placeholder="Priority" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectItem value="all">All priorities</SelectItem>
-                                <SelectItem value="low">Low</SelectItem>
-                                <SelectItem value="medium">Medium</SelectItem>
-                                <SelectItem value="high">High</SelectItem>
-                                <SelectItem value="urgent">Urgent</SelectItem>
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
+                    </div>
+                    <OptionSelect
+                        options={[{ value: '', label: 'Any status' }, ...statusOptions]}
+                        value={filters.status ?? ''}
+                        onValueChange={(status) => visit({ status: status as TaskStatus | '' })}
+                        aria-label="Status"
+                        className="w-40 bg-card"
+                    />
+                    <OptionSelect
+                        options={[{ value: '', label: 'Any priority' }, ...priorityOptions]}
+                        value={filters.priority ?? ''}
+                        onValueChange={(priority) => visit({ priority: priority as Priority | '' })}
+                        aria-label="Priority"
+                        className="w-40 bg-card"
+                    />
                 </div>
-            </div>
 
-            {tasks.data.length === 0 ? (
-                <Empty>
-                    <EmptyHeader>
-                        <EmptyTitle>No matching tasks</EmptyTitle>
-                        <EmptyDescription>Try widening your scope, status, or search filter.</EmptyDescription>
-                    </EmptyHeader>
-                </Empty>
-            ) : (
-                <Card>
-                    <CardContent className="p-0">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Task</TableHead>
-                                    <TableHead>Project</TableHead>
-                                    <TableHead>Assignee</TableHead>
-                                    <TableHead>Priority</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead className="text-right">Due</TableHead>
+                <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+                    <Table className="min-w-[760px] table-fixed">
+                        <TableHeader>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                <TableHead className="w-11 pl-4" />
+                                <TableHead>Task</TableHead>
+                                <TableHead className="w-44">Project</TableHead>
+                                <TableHead className="w-24">Priority</TableHead>
+                                <TableHead className="w-40">Due</TableHead>
+                                <TableHead className="w-40">Status</TableHead>
+                                <TableHead className="w-14" />
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {tasks.data.length === 0 && (
+                                <TableRow className="hover:bg-transparent">
+                                    <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                                        No tasks match these filters.
+                                    </TableCell>
                                 </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {tasks.data.map((task) => (
-                                    <TableRow key={task.id}>
-                                        <TableCell className="font-medium">
-                                            <Link href={`/tasks/${task.id}`} prefetch className="hover:underline">
+                            )}
+                            {tasks.data.map((task) => {
+                                const done = task.status === 'done';
+
+                                return (
+                                    <TableRow key={task.id} className="h-12">
+                                        <TableCell className="pl-4">
+                                            <Checkbox
+                                                checked={done}
+                                                aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
+                                                onCheckedChange={(checked) =>
+                                                    setStatus(task, checked ? 'done' : 'todo')
+                                                }
+                                                className="rounded-full data-checked:border-emerald-500 data-checked:bg-emerald-500"
+                                            />
+                                        </TableCell>
+                                        <TableCell>
+                                            <TaskLink
+                                                task={task}
+                                                project={task.project!}
+                                                canEdit
+                                                className={cn(
+                                                    'block truncate font-medium hover:underline',
+                                                    done && 'text-muted-foreground line-through',
+                                                )}
+                                            >
                                                 {task.title}
-                                            </Link>
+                                            </TaskLink>
                                         </TableCell>
                                         <TableCell>
                                             {task.project && (
-                                                <Link
+                                                <PageLink
                                                     href={`/projects/${task.project.slug}`}
-                                                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                                    className="flex items-center gap-1.5 text-muted-foreground hover:underline"
                                                 >
-                                                    <ProjectDot color={task.project.color} />
-                                                    {task.project.name}
-                                                </Link>
+                                                    <span
+                                                        className={cn(
+                                                            'size-2 shrink-0 rounded-full',
+                                                            colorDot[task.project.color],
+                                                        )}
+                                                    />
+                                                    <span className="truncate">{task.project.name}</span>
+                                                </PageLink>
                                             )}
                                         </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground">
-                                            {task.assignee?.name ?? 'Unassigned'}
+                                        <TableCell>
+                                            <PriorityLabel priority={task.priority} />
                                         </TableCell>
                                         <TableCell>
-                                            <PriorityBadge priority={task.priority} />
+                                            <DueDate due={task.due_on} completed={task.completed_at} />
                                         </TableCell>
-                                        <TableCell>
-                                            <StatusBadge status={task.status} />
+                                        <TableCell className="px-0">
+                                            <OptionSelect
+                                                variant="ghost"
+                                                options={statusOptions}
+                                                value={task.status}
+                                                aria-label={`Status of ${task.title}`}
+                                                onValueChange={(status) => setStatus(task, status as TaskStatus)}
+                                            />
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                                            {task.due_on ?? '—'}
-                                        </TableCell>
+                                        <TableCell>{task.assignee && <Avatar user={task.assignee} />}</TableCell>
                                     </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
-            )}
-
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                    Page {tasks.current_page} of {tasks.last_page} ({tasks.total} total)
-                </span>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!tasks.prev_page_url}
-                        onClick={() => tasks.prev_page_url && router.get(tasks.prev_page_url)}
-                    >
-                        <ChevronLeftIcon data-icon="inline-start" />
-                        Previous
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!tasks.next_page_url}
-                        onClick={() => tasks.next_page_url && router.get(tasks.next_page_url)}
-                    >
-                        Next
-                        <ChevronRightIcon data-icon="inline-end" />
-                    </Button>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
                 </div>
-            </div>
-        </AppLayout>
+
+                <Pagination paginator={tasks} only={['tasks', 'filters']} />
+            </Explain>
+        </>
     );
 }

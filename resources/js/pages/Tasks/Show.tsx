@@ -1,691 +1,708 @@
-import { Form, Link, router, useForm, usePage, WhenVisible } from '@inertiajs/react';
-import { useEcho } from '@laravel/echo-react';
-import {
-    ArrowLeftIcon,
-    CheckCircle2Icon,
-    CopyIcon,
-    DownloadIcon,
-    HeartIcon,
-    PaperclipIcon,
-    PlusIcon,
-    RotateCcwIcon,
-    ShieldCheckIcon,
-    Trash2Icon,
-    UploadIcon,
-    XIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { Deferred, Form, Link, router, useForm, useProp, WhenMounted } from '@inertiajs/react';
+import { useEchoPresence } from '@laravel/echo-react';
+import { CheckCircle2, Copy, Download, Paperclip, RotateCcw, ThumbsUp, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
-import { AssigneePicker } from '@/components/AssigneePicker';
-import { LearnBadge } from '@/components/LearnBadge';
-import { formatBytes, PriorityBadge, ProjectDot, StatusBadge } from '@/components/StatusBadge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { ActivityFeed, FeedSkeleton } from '@/components/ActivityFeed';
+import { Avatar } from '@/components/Avatar';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Field } from '@/components/Field';
+import { SubmitButton, UploadProgress } from '@/components/FormParts';
+import { LocalTime } from '@/components/LocalTime';
+import { Panel, Skeleton } from '@/components/PageHeader';
+import { cacheTag } from '@/components/PageLink';
+import { StatusBadge } from '@/components/TaskBadges';
+import { Checklist } from '@/components/tasks/Checklist';
+import { TaskFields } from '@/components/tasks/TaskFields';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
-import { AppLayout } from '@/layouts/AppLayout';
+import { useLiveEvent } from '@/hooks/useLiveEvent';
+import { type NewTask, taskPayload } from '@/hooks/useTaskActions';
+import { Explain } from '@/learn/Explain';
+import { colorDot, formatBytes } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type {
-    Activity,
+    ActivityEntry,
     ChecklistItem,
     CommentEntry,
     CommentLikeSummary,
-    Priority,
     Project,
-    SharedProps,
     Task,
     TaskStatus,
+    UserSummary,
 } from '@/types/shipyard';
 
 interface Props {
     project: Project;
-    can: {
-        update: boolean;
-        delete: boolean;
-        review: boolean;
-    };
     task: Task;
-    comments: CommentEntry[];
-    comments_total: number;
-    likes: CommentLikeSummary[];
-    activity?: Activity[];
+    can: { update: boolean; delete: boolean; review: boolean };
+    members: UserSummary[];
+    review_pending: boolean;
+    checks_pending?: boolean;
+    me: UserSummary;
+    checklist?: ChecklistItem[];
+    comments?: CommentEntry[];
+    comments_total?: number;
+    likes?: CommentLikeSummary[];
+    activity?: ActivityEntry[];
 }
 
-function LiveTaskCommentsListener({ taskId }: { taskId: number }) {
-    useEcho<{ task_id: number; comment: CommentEntry }>(
-        `tasks.${taskId}`,
-        'CommentPosted',
-        (payload) => {
-            router.appendToProp('comments', [payload.comment]);
-        },
-        [taskId],
+const realtime = Boolean(import.meta.env.VITE_REVERB_APP_KEY);
+
+export default function Show({
+    project: projectProp,
+    task,
+    can,
+    members,
+    review_pending,
+    checks_pending,
+    me,
+    checklist,
+    comments,
+    comments_total,
+    activity,
+}: Props) {
+    const project = task.project ?? projectProp;
+    const done = task.status === 'done';
+
+    const setStatus = (status: TaskStatus) =>
+        router.visit(`/tasks/${task.id}/completion`, {
+            method: status === 'done' ? 'post' : 'delete',
+            preserveScroll: true,
+            preserveState: true,
+            only: ['task', 'activity', 'review_pending', 'checks_pending'],
+            invalidateCacheTags: cacheTag.work,
+            optimistic: (props) => ({ task: { ...(props.task as Task), status } }),
+        });
+
+    return (
+        <>
+            <WhenMounted fallback={null}>
+                <LeaveWhenDeleted task={task} project={project} me={me} />
+            </WhenMounted>
+            <div className="grid gap-2">
+                <Link
+                    href={`/projects/${project.slug}`}
+                    className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:underline"
+                >
+                    <span className={cn('size-2 rounded-full', colorDot[project.color])} /> {project.name}
+                </Link>
+                <div className="flex flex-wrap items-center gap-3">
+                    <h1
+                        className={cn(
+                            'text-2xl font-semibold tracking-tight',
+                            done && 'text-muted-foreground line-through',
+                        )}
+                    >
+                        {task.title}
+                    </h1>
+                    <StatusBadge status={task.status} />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                    {task.creator ? `Created by ${task.creator.name}` : <Skeleton className="inline-block h-3 w-28" />}{' '}
+                    · updated <LocalTime value={task.updated_at} format="date" />
+                </p>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-3">
+                <div className="grid content-start gap-6 xl:col-span-2">
+                    <Explain id="tasks.edit">
+                        <Panel title="Details">
+                            <TaskEditor task={task} members={members} readOnly={!can.update} />
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="tasks.checklist">
+                        <Panel
+                            title={
+                                checklist?.length
+                                    ? `Checklist (${checklist.filter((item) => item.done).length}/${checklist.length})`
+                                    : 'Checklist'
+                            }
+                        >
+                            {checklist ? (
+                                <Checklist taskId={task.id} items={checklist} canEdit={can.update} />
+                            ) : (
+                                <FeedSkeleton rows={2} />
+                            )}
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="tasks.comments">
+                        <Panel title={comments ? `Comments (${comments_total ?? 0})` : 'Comments'}>
+                            {comments ? (
+                                <Comments task={task} comments={comments} total={comments_total ?? 0} me={me} />
+                            ) : (
+                                <FeedSkeleton rows={2} />
+                            )}
+                        </Panel>
+                    </Explain>
+
+                    <Panel title="Activity">
+                        <Deferred data="activity" fallback={<FeedSkeleton rows={3} />}>
+                            <ActivityFeed entries={activity ?? []} />
+                        </Deferred>
+                    </Panel>
+                </div>
+
+                <div className="grid content-start gap-6">
+                    <Explain id="tasks.complete">
+                        <Panel title="Status">
+                            <div className="grid gap-3">
+                                {can.update && (
+                                    <Button
+                                        variant={done ? 'outline' : 'default'}
+                                        onClick={() => setStatus(done ? 'todo' : 'done')}
+                                    >
+                                        {done ? <RotateCcw /> : <CheckCircle2 />}
+                                        {done ? 'Reopen task' : 'Mark complete'}
+                                    </Button>
+                                )}
+                                <p className="text-xs text-muted-foreground">
+                                    Completing fires <code>TaskCompleted</code> → a queued webhook to the project’s URL
+                                    (if set).
+                                </p>
+                            </div>
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="tasks.review">
+                        <Panel title="Review workflow">
+                            <ReviewPanel
+                                task={task}
+                                pending={review_pending}
+                                checks={checks_pending}
+                                canReview={can.review}
+                            />
+                        </Panel>
+                    </Explain>
+
+                    <Explain id="tasks.attachments">
+                        <Panel title={`Attachments (${task.attachments?.length ?? 0})`}>
+                            <Attachments task={task} canUpload={can.update} />
+                        </Panel>
+                    </Explain>
+
+                    {can.update && (
+                        <Explain id="tasks.copy">
+                            <Button
+                                variant="outline"
+                                className="w-full"
+                                onClick={() =>
+                                    router.post(`/tasks/${task.id}/copies`, {}, { invalidateCacheTags: cacheTag.work })
+                                }
+                            >
+                                <Copy /> Duplicate task
+                            </Button>
+                        </Explain>
+                    )}
+
+                    {can.delete && (
+                        <ConfirmDialog
+                            title={`Delete “${task.title}”?`}
+                            description="Its comments and files are deleted too. This can’t be undone."
+                            onConfirm={() => router.delete(`/tasks/${task.id}`)}
+                        >
+                            <Button variant="outline" className="text-destructive hover:text-destructive">
+                                <Trash2 /> Delete task
+                            </Button>
+                        </ConfirmDialog>
+                    )}
+                </div>
+            </div>
+        </>
     );
+}
+
+Show.layout = ({ project, task }: Props) => ({ project: (task.project ?? project)?.slug });
+
+function LeaveWhenDeleted({ task, project, me }: { task: Task; project: Project; me: UserSummary }) {
+    useLiveEvent<{ actor_id: number | null; actor: string | null }>(`tasks.${task.id}`, 'TaskDeleted', (event) => {
+        if (event.actor_id === me?.id) return;
+        toast(`${event.actor ?? 'Someone'} deleted “${task.title}”`);
+        router.visit(`/projects/${project.slug}`, { replace: true });
+    });
+
     return null;
 }
 
-export default function TaskShow({ project, can, task, comments, comments_total, likes, activity }: Props) {
-    const { auth } = usePage<SharedProps>().props;
-    const [title, setTitle] = useState(task.title);
-    const [body, setBody] = useState(task.body);
-    const [dueOn, setDueOn] = useState(task.due_on ?? '');
-    const [reviewNote, setReviewNote] = useState('');
+const formData = (task: Task): NewTask => ({
+    title: task.title,
+    body: task.body,
+    status: task.status,
+    priority: task.priority,
+    due_on: task.due_on ? task.due_on.slice(0, 10) : '',
+    assignee_id: task.assignee_id ? String(task.assignee_id) : '',
+});
 
-    const [checklist, setChecklist] = useState<ChecklistItem[]>(task.checklist ?? []);
-    const [newItemTitle, setNewItemTitle] = useState('');
+function TaskEditor({ task, members, readOnly }: { task: Task; members: UserSummary[]; readOnly: boolean }) {
+    const form = useForm(`task-${task.id}`, formData(task));
 
-    const uploadForm = useForm<{ file: File | null }>({ file: null });
+    useEffect(() => {
+        if (form.isDirty) return;
+        form.setDefaults(formData(task));
+        form.reset();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [task.updated_at, task.status]);
 
-    const likesByComment = new Map(likes.map((l) => [l.comment_id, l]));
-    const isDone = task.status === 'done' || task.completed_at !== null;
-    const hasOlderComments = comments.length < comments_total;
-    const oldestCommentId = comments[0]?.id;
-
-    function patchTask(patch: Record<string, string | number | boolean | null>) {
-        router.patch(`/tasks/${task.id}`, patch, {
+    const save = (event: React.FormEvent) => {
+        event.preventDefault();
+        form.transform(taskPayload);
+        form.patch(`/tasks/${task.id}`, {
             preserveScroll: true,
+            only: ['task', 'activity', 'review_pending', 'checks_pending'],
+            invalidateCacheTags: cacheTag.work,
+            onSuccess: () => form.setDefaults(),
         });
-    }
+    };
 
-    function saveChecklist(nextItems: ChecklistItem[]) {
-        setChecklist(nextItems);
-        router.put(
-            `/tasks/${task.id}/checklist`,
-            { items: nextItems.map((i) => ({ title: i.title, done: i.done })) },
-            { preserveScroll: true },
+    return (
+        <form onSubmit={save} className="grid gap-4">
+            <TaskFields
+                data={form.data}
+                errors={form.errors}
+                members={members}
+                disabled={readOnly}
+                onChange={(changes) => form.setData((current) => ({ ...current, ...changes }))}
+            />
+            {!readOnly && (
+                <div className="flex items-center gap-3">
+                    <Button type="submit" disabled={form.processing || !form.isDirty}>
+                        Save
+                    </Button>
+                    {form.isDirty && (
+                        <Button type="button" variant="ghost" onClick={() => form.reset()}>
+                            Discard changes
+                        </Button>
+                    )}
+                    {form.recentlySuccessful && <span className="text-sm text-emerald-600">Saved ✓</span>}
+                    {form.data.status === 'review' && task.status !== 'review' && (
+                        <span className="text-xs text-amber-700 dark:text-amber-400">
+                            Saving will start the review workflow.
+                        </span>
+                    )}
+                </div>
+            )}
+        </form>
+    );
+}
+
+function LiveComments({ taskId, comments }: { taskId: number; comments: CommentEntry[] }) {
+    useLiveEvent<{ comment: CommentEntry }>(`tasks.${taskId}`, 'CommentPosted', ({ comment }) => {
+        if (comments.some((row) => row.id === comment.id)) return;
+        router.appendToProp('comments', comment);
+        router.replaceProp('comments_total', (total: unknown) => (total as number) + 1);
+    });
+
+    useLiveEvent<{ comment_id: number }>(`tasks.${taskId}`, 'CommentDeleted', ({ comment_id }) => {
+        router.replaceProp('comments', (rows: unknown) =>
+            (rows as CommentEntry[]).filter((row) => row.id !== comment_id),
+        );
+        router.replaceProp('comments_total', (total: unknown) => Math.max(0, (total as number) - 1));
+    });
+
+    return null;
+}
+
+function Comments({
+    task,
+    comments,
+    total,
+    me,
+}: {
+    task: Task;
+    comments: CommentEntry[];
+    total: number;
+    me: UserSummary;
+}) {
+    const notify = useRef<(() => void) | null>(null);
+    const [loading, setLoading] = useState(false);
+    const oldest = comments.find((comment) => comment.id > 0);
+
+    const loadEarlier = () =>
+        router.reload({
+            only: ['comments'],
+            data: { before: oldest?.id },
+            preserveUrl: true,
+            preserveErrors: true,
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+
+    return (
+        <div className="grid gap-4">
+            {realtime && (
+                <WhenMounted fallback={null}>
+                    <LiveComments taskId={task.id} comments={comments} />
+                </WhenMounted>
+            )}
+            {oldest && total > comments.length && (
+                <Button variant="outline" size="sm" className="w-fit" disabled={loading} onClick={loadEarlier}>
+                    Load earlier ({total - comments.length})
+                </Button>
+            )}
+            <ol className="grid gap-4">
+                {comments.length === 0 && (
+                    <li className="text-sm text-muted-foreground">No comments yet. Start the conversation.</li>
+                )}
+                {comments.map((comment) => (
+                    <li key={comment.id} className="flex gap-3">
+                        <Avatar user={comment.user} />
+                        <div className="min-w-0 flex-1 rounded-lg bg-muted/50 px-3 py-2">
+                            <p className="text-xs">
+                                <span className="font-medium">{comment.user.name}</span>{' '}
+                                <span className="text-muted-foreground">{comment.when}</span>
+                            </p>
+                            <p className="text-sm whitespace-pre-wrap">{comment.body}</p>
+                        </div>
+                        {comment.id > 0 && <LikeButton commentId={comment.id} />}
+                        {comment.user.id === me?.id && comment.id > 0 && (
+                            <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label="Delete comment"
+                                onClick={() =>
+                                    router.delete(`/comments/${comment.id}`, {
+                                        preserveScroll: true,
+                                        only: ['comments', 'comments_total'],
+                                        reset: ['comments'],
+                                        invalidateCacheTags: cacheTag.work,
+                                        optimistic: (props) => ({
+                                            comments_total: (props.comments_total as number) - 1,
+                                            comments: (props.comments as CommentEntry[]).filter(
+                                                (row) => row.id !== comment.id,
+                                            ),
+                                        }),
+                                    })
+                                }
+                            >
+                                <Trash2 />
+                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ol>
+
+            {realtime && me && (
+                <WhenMounted fallback={null}>
+                    <TypingIndicator
+                        projectId={task.project_id}
+                        taskId={task.id}
+                        me={me}
+                        onReady={(fn) => (notify.current = fn)}
+                    />
+                </WhenMounted>
+            )}
+
+            <CommentForm task={task} me={me} onType={() => notify.current?.()} />
+        </div>
+    );
+}
+
+function LikeButton({ commentId }: { commentId: number }) {
+    const { value: likes = [] } = useProp<CommentLikeSummary[]>('likes');
+    const { count, mine } = likes.find((row) => row.comment_id === commentId) ?? { count: 0, mine: false };
+
+    const toggle = () =>
+        router.visit(`/comments/${commentId}/like`, {
+            method: mine ? 'delete' : 'post',
+            only: ['likes'],
+            preserveScroll: true,
+            preserveState: true,
+            async: true,
+            optimistic: (props) => ({
+                likes: [
+                    ...((props.likes as CommentLikeSummary[] | undefined) ?? []).filter(
+                        (row) => row.comment_id !== commentId,
+                    ),
+                    { comment_id: commentId, count: count + (mine ? -1 : 1), mine: !mine },
+                ],
+            }),
+        });
+
+    return (
+        <Button
+            variant="ghost"
+            size="xs"
+            aria-pressed={mine}
+            aria-label={mine ? 'Unlike comment' : 'Like comment'}
+            className={cn('w-12 tabular-nums', mine && 'text-violet-700 dark:text-violet-300')}
+            onClick={toggle}
+        >
+            <ThumbsUp /> {count || ''}
+        </Button>
+    );
+}
+
+function CommentForm({ task, me, onType }: { task: Task; me: UserSummary; onType: () => void }) {
+    const form = useForm({ body: '' });
+
+    const submit = (event: React.FormEvent) => {
+        event.preventDefault();
+        const body = form.data.body.trim();
+        if (!body) return;
+
+        const restore = () => form.setData((current) => ({ body: current.body || body }));
+        const draft: CommentEntry = {
+            id: -Date.now(),
+            body,
+            likes_count: 0,
+            user: me,
+            when: 'just now',
+            created_at: new Date().toISOString(),
+        };
+
+        form.post(`/tasks/${task.id}/comments`, {
+            errorBag: 'comment',
+            preserveScroll: true,
+            only: ['comments', 'comments_total'],
+            invalidateCacheTags: cacheTag.work,
+            reset: ['comments'],
+            optimistic: (props) => ({
+                comments: [...(props.comments as CommentEntry[]), draft],
+                comments_total: (props.comments_total as number) + 1,
+            }),
+            onError: restore,
+            onNetworkError: restore,
+        });
+        form.setData('body', '');
+    };
+
+    return (
+        <form onSubmit={submit} className="grid gap-2">
+            <Textarea
+                value={form.data.body}
+                maxLength={2000}
+                placeholder="Write a comment…"
+                aria-label="Comment"
+                className="min-h-20"
+                onChange={(event) => {
+                    form.setData('body', event.target.value);
+                    onType();
+                }}
+                aria-invalid={Boolean(form.errors.body)}
+            />
+            {form.errors.body && <p className="text-xs text-destructive">{form.errors.body}</p>}
+            <Button type="submit" size="sm" disabled={!form.data.body.trim()} className="justify-self-end">
+                Comment
+            </Button>
+        </form>
+    );
+}
+
+function useTyping(projectId: number, taskId: number, me: UserSummary) {
+    const { channel } = useEchoPresence(`projects.${projectId}.viewers`);
+    const [typers, setTypers] = useState<Record<number, { name: string; at: number }>>({});
+    const lastSent = useRef(0);
+
+    useEffect(() => {
+        channel()?.listenForWhisper('typing', (event: { id: number; name: string; task_id: number }) => {
+            if (event.task_id !== taskId || event.id === me.id) return;
+            setTypers((current) => ({ ...current, [event.id]: { name: event.name, at: Date.now() } }));
+        });
+    }, [channel, taskId, me.id]);
+
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setTypers((current) =>
+                Object.fromEntries(Object.entries(current).filter(([, t]) => Date.now() - t.at < 3000)),
+            );
+        }, 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const notify = useMemo(
+        () => () => {
+            if (Date.now() - lastSent.current < 1500) return;
+            lastSent.current = Date.now();
+            channel()?.whisper('typing', { id: me.id, name: me.name, task_id: taskId });
+        },
+        [channel, me.id, me.name, taskId],
+    );
+
+    return { names: Object.values(typers).map((t) => t.name), notify };
+}
+
+function TypingIndicator({
+    projectId,
+    taskId,
+    me,
+    onReady,
+}: {
+    projectId: number;
+    taskId: number;
+    me: UserSummary;
+    onReady: (notify: () => void) => void;
+}) {
+    const { names, notify } = useTyping(projectId, taskId, me);
+
+    useEffect(() => onReady(notify), [notify, onReady]);
+
+    if (names.length === 0) return null;
+
+    return (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="flex gap-0.5">
+                <span className="size-1 animate-bounce rounded-full bg-current" />
+                <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:150ms]" />
+                <span className="size-1 animate-bounce rounded-full bg-current [animation-delay:300ms]" />
+            </span>
+            {names.join(', ')} {names.length === 1 ? 'is' : 'are'} typing…
+        </p>
+    );
+}
+
+function ReviewPanel({
+    task,
+    pending,
+    checks,
+    canReview,
+}: {
+    task: Task;
+    pending: boolean;
+    checks?: boolean;
+    canReview: boolean;
+}) {
+    if (checks) {
+        return (
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+                ⏳ Waiting for the project’s checks to answer. After an hour the reviewers are asked anyway.
+            </p>
         );
     }
 
-    function addChecklistItem(e: React.FormEvent) {
-        e.preventDefault();
-        const trimmed = newItemTitle.trim();
-        if (!trimmed) return;
-        setNewItemTitle('');
-        saveChecklist([...checklist, { title: trimmed, done: false }]);
+    if (!pending) {
+        return (
+            <p className="text-sm text-muted-foreground">
+                {task.status === 'review'
+                    ? 'In review, but no workflow run is waiting (it may have been seeded directly). Move it out of Review and back to start one.'
+                    : 'Set the status to “In review” to start a durable workflow that waits for the reviewers. Two approvals complete the task.'}
+            </p>
+        );
     }
 
-    function submitUpload(e: React.FormEvent) {
-        e.preventDefault();
-        if (!uploadForm.data.file) return;
-        uploadForm.post(`/tasks/${task.id}/attachments`, {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => uploadForm.reset(),
-        });
-    }
-
-    function toggleLike(commentId: number) {
-        const current = likesByComment.get(commentId);
-        if (current?.mine) {
-            router.delete(`/comments/${commentId}/like`, { preserveScroll: true });
-        } else {
-            router.post(`/comments/${commentId}/like`, {}, { preserveScroll: true });
-        }
+    if (!canReview) {
+        return (
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+                ⏳ A workflow run is suspended, waiting for the owner and the other editors (times out in 3 days).
+            </p>
+        );
     }
 
     return (
-        <AppLayout
-            title={task.title}
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    {typeof window !== 'undefined' && <LiveTaskCommentsListener taskId={task.id} />}
-                    <LearnBadge lessonId="task-patch" label="PATCH & useHttp" />
-                    <Button variant="outline" size="sm" render={<Link href={`/projects/${project.slug}`} />}>
-                        <ArrowLeftIcon data-icon="inline-start" />
-                        {project.name}
-                    </Button>
-                    {can.update && (
-                        <>
+        <Form
+            action={`/tasks/${task.id}/review`}
+            method="post"
+            errorBag="review"
+            disableWhileProcessing
+            options={{
+                async: true,
+                only: ['task', 'activity', 'review_pending', 'checks_pending'],
+                preserveScroll: true,
+            }}
+            className="grid gap-3"
+        >
+            {({ errors }) => (
+                <>
+                    <p className="text-sm">
+                        ⏳ The review workflow is suspended, waiting for votes. Yours is one of them.
+                    </p>
+                    <RadioGroup name="decision" defaultValue="approve" className="flex gap-4">
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem value="approve" id="review-approve" />
+                            <Label htmlFor="review-approve">Approve</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem value="changes" id="review-changes" />
+                            <Label htmlFor="review-changes">Request changes</Label>
+                        </div>
+                    </RadioGroup>
+                    <Field label="Note (required when requesting changes)" error={errors.note}>
+                        <Textarea name="note" className="min-h-16" />
+                    </Field>
+                    {errors.decision && <p className="text-xs text-destructive">{errors.decision}</p>}
+                    <SubmitButton>Send your vote</SubmitButton>
+                </>
+            )}
+        </Form>
+    );
+}
+
+function Attachments({ task, canUpload }: { task: Task; canUpload: boolean }) {
+    return (
+        <div className="grid gap-3">
+            <ul className="grid gap-2">
+                {(task.attachments ?? []).length === 0 && (
+                    <li className="text-sm text-muted-foreground">No files yet.</li>
+                )}
+                {(task.attachments ?? []).map((attachment) => (
+                    <li key={attachment.id} className="flex items-center gap-2 text-sm">
+                        <Paperclip className="size-3.5 text-muted-foreground" />
+                        <a href={`/attachments/${attachment.id}`} className="min-w-0 flex-1 truncate hover:underline">
+                            {attachment.name}
+                        </a>
+                        <span className="text-xs text-muted-foreground">{formatBytes(attachment.size)}</span>
+                        <a
+                            href={`/attachments/${attachment.id}`}
+                            className="rounded p-1 hover:bg-accent"
+                            title="Download"
+                        >
+                            <Download className="size-3.5" />
+                        </a>
+                        {canUpload && (
                             <Button
-                                variant={isDone ? 'outline' : 'default'}
-                                size="sm"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Delete ${attachment.name}`}
                                 onClick={() =>
-                                    isDone
-                                        ? router.delete(`/tasks/${task.id}/completion`, { preserveScroll: true })
-                                        : router.post(`/tasks/${task.id}/completion`, {}, { preserveScroll: true })
+                                    router.delete(`/attachments/${attachment.id}`, {
+                                        preserveScroll: true,
+                                        only: ['task'],
+                                        optimistic: (props) => {
+                                            const current = props.task as Task;
+                                            return {
+                                                task: {
+                                                    ...current,
+                                                    attachments: current.attachments?.filter(
+                                                        (file) => file.id !== attachment.id,
+                                                    ),
+                                                },
+                                            };
+                                        },
+                                    })
                                 }
                             >
-                                {isDone ? (
-                                    <>
-                                        <RotateCcwIcon data-icon="inline-start" />
-                                        Reopen
-                                    </>
-                                ) : (
-                                    <>
-                                        <CheckCircle2Icon data-icon="inline-start" />
-                                        Mark done
-                                    </>
-                                )}
+                                <Trash2 />
                             </Button>
-                            <Button variant="outline" size="sm" onClick={() => router.post(`/tasks/${task.id}/copies`)}>
-                                <CopyIcon data-icon="inline-start" />
-                                Duplicate
-                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {canUpload && (
+                <Form
+                    action={`/tasks/${task.id}/attachments`}
+                    method="post"
+                    errorBag="attachment"
+                    resetOnSuccess
+                    options={{ async: true, only: ['task'], preserveScroll: true }}
+                    className="grid gap-2 border-t pt-3"
+                >
+                    {({ errors }) => (
+                        <>
+                            <Input type="file" name="file" className="text-xs" />
+                            {errors.file && <p className="text-xs text-destructive">{errors.file}</p>}
+                            <UploadProgress canCancel />
+                            <SubmitButton size="sm" variant="outline">
+                                Upload
+                            </SubmitButton>
                         </>
                     )}
-                    {can.delete && (
-                        <Button
-                            variant="destructive"
-                            size="icon-sm"
-                            onClick={() => {
-                                if (window.confirm('Delete this task?')) {
-                                    router.delete(`/tasks/${task.id}`);
-                                }
-                            }}
-                        >
-                            <Trash2Icon />
-                            <span className="sr-only">Delete task</span>
-                        </Button>
-                    )}
-                </div>
-            }
-        >
-            <div className="grid gap-6 lg:grid-cols-3">
-                <div className="flex flex-col gap-6 lg:col-span-2">
-                    {task.status === 'review' && (
-                        <Card className="border-amber-500/40 bg-amber-500/5">
-                            <CardHeader className="flex flex-row items-center justify-between">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-base">
-                                        <ShieldCheckIcon className="size-4 text-amber-600 dark:text-amber-400" />
-                                        Review Workflow Active
-                                    </CardTitle>
-                                    <CardDescription>
-                                        Backed by durable <code className="font-mono">workflows.ReviewTask</code> with
-                                        multi-reviewer inbox and signed approval links.
-                                    </CardDescription>
-                                </div>
-                                <LearnBadge lessonId="task-review" label="Review Workflow" />
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-3">
-                                {can.review ? (
-                                    <>
-                                        <Textarea
-                                            value={reviewNote}
-                                            onChange={(e) => setReviewNote(e.target.value)}
-                                            placeholder="Optional review feedback (used when requesting changes)..."
-                                            rows={2}
-                                        />
-                                        <div className="flex flex-wrap gap-2">
-                                            <Button
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.post(
-                                                        `/tasks/${task.id}/review`,
-                                                        { decision: 'approve', note: reviewNote },
-                                                        { preserveScroll: true, onSuccess: () => setReviewNote('') },
-                                                    )
-                                                }
-                                            >
-                                                Approve task
-                                            </Button>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() =>
-                                                    router.post(
-                                                        `/tasks/${task.id}/review`,
-                                                        { decision: 'changes', note: reviewNote },
-                                                        { preserveScroll: true, onSuccess: () => setReviewNote('') },
-                                                    )
-                                                }
-                                            >
-                                                Request changes
-                                            </Button>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <Alert>
-                                        <AlertDescription>
-                                            Awaiting approval from project reviewers (editors other than the assignee,
-                                            or the project owner).
-                                        </AlertDescription>
-                                    </Alert>
-                                )}
-                            </CardContent>
-                        </Card>
-                    )}
-
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                <ProjectDot color={project.color} />
-                                <span>{project.name}</span>
-                                <span>·</span>
-                                <span className="font-mono">#{task.id}</span>
-                            </div>
-                            <Input
-                                value={title}
-                                disabled={!can.update}
-                                onChange={(e) => setTitle(e.target.value)}
-                                onBlur={() => {
-                                    if (title.trim() && title !== task.title) {
-                                        patchTask({ title });
-                                    }
-                                }}
-                                className="text-lg font-semibold"
-                            />
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-3">
-                            <Textarea
-                                value={body}
-                                disabled={!can.update}
-                                onChange={(e) => setBody(e.target.value)}
-                                onBlur={() => {
-                                    if (body !== task.body) {
-                                        patchTask({ body });
-                                    }
-                                }}
-                                placeholder="Write task details, acceptance criteria, or notes..."
-                                rows={5}
-                            />
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle className="text-base">
-                                    Checklist ({checklist.filter((c) => c.done).length}/{checklist.length})
-                                </CardTitle>
-                                <CardDescription>
-                                    Validated via nested Go slice rules (
-                                    <code className="font-mono">[]ChecklistItemForm</code>).
-                                </CardDescription>
-                            </div>
-                            <LearnBadge lessonId="task-checklist" label="Nested Rules" />
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-3">
-                            {checklist.map((item, idx) => (
-                                <div
-                                    key={`${item.id ?? idx}-${item.title}`}
-                                    className="flex items-center justify-between gap-2"
-                                >
-                                    <label className="flex flex-1 items-center gap-2.5 text-sm">
-                                        <Checkbox
-                                            checked={item.done}
-                                            disabled={!can.update}
-                                            onCheckedChange={(checked) => {
-                                                const next = checklist.map((c, i) =>
-                                                    i === idx ? { ...c, done: Boolean(checked) } : c,
-                                                );
-                                                saveChecklist(next);
-                                            }}
-                                        />
-                                        <span className={item.done ? 'line-through text-muted-foreground' : undefined}>
-                                            {item.title}
-                                        </span>
-                                    </label>
-                                    {can.update && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            onClick={() => saveChecklist(checklist.filter((_, i) => i !== idx))}
-                                        >
-                                            <XIcon />
-                                            <span className="sr-only">Remove item</span>
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-
-                            {can.update && (
-                                <form onSubmit={addChecklistItem} className="flex gap-2 pt-1">
-                                    <Input
-                                        value={newItemTitle}
-                                        onChange={(e) => setNewItemTitle(e.target.value)}
-                                        placeholder="Add checklist item..."
-                                    />
-                                    <Button type="submit" variant="outline" size="sm">
-                                        <PlusIcon data-icon="inline-start" />
-                                        Add
-                                    </Button>
-                                </form>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <PaperclipIcon className="size-4" />
-                                    Attachments ({task.attachments?.length ?? 0})
-                                </CardTitle>
-                                <CardDescription>
-                                    Checked by custom <code className="font-mono">AttachmentFile</code> rule &amp;{' '}
-                                    <code className="font-mono">SignatureScanner</code> (rejects EICAR).
-                                </CardDescription>
-                            </div>
-                            <LearnBadge lessonId="task-attachments" label="Scanner & Rule" />
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
-                            {task.attachments && task.attachments.length > 0 && (
-                                <div className="flex flex-col divide-y divide-border">
-                                    {task.attachments.map((att) => (
-                                        <div
-                                            key={att.id}
-                                            className="flex items-center justify-between gap-2 py-2 text-sm"
-                                        >
-                                            <div className="min-w-0">
-                                                <p className="truncate font-medium">{att.name}</p>
-                                                <p className="font-mono text-xs text-muted-foreground">
-                                                    {formatBytes(att.size)}
-                                                </p>
-                                            </div>
-                                            <div className="flex items-center gap-1">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon-xs"
-                                                    render={<a href={`/attachments/${att.id}`} />}
-                                                >
-                                                    <DownloadIcon />
-                                                    <span className="sr-only">Download</span>
-                                                </Button>
-                                                {can.update && (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon-xs"
-                                                        onClick={() =>
-                                                            router.delete(`/attachments/${att.id}`, {
-                                                                preserveScroll: true,
-                                                            })
-                                                        }
-                                                    >
-                                                        <Trash2Icon />
-                                                        <span className="sr-only">Delete attachment</span>
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {can.update && (
-                                <form onSubmit={submitUpload} className="flex flex-col gap-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Input
-                                            type="file"
-                                            onChange={(e) => uploadForm.setData('file', e.target.files?.[0] ?? null)}
-                                            className="max-w-xs"
-                                        />
-                                        <Button
-                                            type="submit"
-                                            size="sm"
-                                            disabled={uploadForm.processing || !uploadForm.data.file}
-                                        >
-                                            {uploadForm.processing ? (
-                                                <Spinner data-icon="inline-start" />
-                                            ) : (
-                                                <UploadIcon data-icon="inline-start" />
-                                            )}
-                                            Upload
-                                        </Button>
-                                        {uploadForm.processing && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => uploadForm.cancel()}
-                                            >
-                                                Cancel
-                                            </Button>
-                                        )}
-                                    </div>
-                                    {uploadForm.progress && <Progress value={uploadForm.progress.percentage ?? 0} />}
-                                    {uploadForm.errors.file && (
-                                        <p className="text-xs text-destructive">{uploadForm.errors.file}</p>
-                                    )}
-                                </form>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle className="text-base">Comments ({comments_total})</CardTitle>
-                                <CardDescription>
-                                    Uses{' '}
-                                    <code className="font-mono">inertia.Merge().Prepend().MatchOn(&quot;id&quot;)</code>{' '}
-                                    and row-locked likes.
-                                </CardDescription>
-                            </div>
-                            <LearnBadge lessonId="task-comments" label="Merge & Likes" />
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
-                            {hasOlderComments && oldestCommentId && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="self-start"
-                                    onClick={() =>
-                                        router.get(
-                                            `/tasks/${task.id}`,
-                                            { before: oldestCommentId },
-                                            { only: ['comments'], preserveScroll: true, preserveState: true },
-                                        )
-                                    }
-                                >
-                                    Load older comments ({comments_total - comments.length} more)
-                                </Button>
-                            )}
-
-                            <div className="flex flex-col gap-3">
-                                {comments.map((comment) => {
-                                    const like = likesByComment.get(comment.id);
-                                    const count = like?.count ?? comment.likes_count;
-                                    const mine = like?.mine ?? false;
-                                    return (
-                                        <div
-                                            key={comment.id}
-                                            className="flex flex-col gap-1.5 rounded-lg border border-border p-3 text-sm"
-                                        >
-                                            <div className="flex items-center justify-between gap-2 text-xs">
-                                                <span className="font-medium">{comment.user.name}</span>
-                                                <div className="flex items-center gap-2 text-muted-foreground">
-                                                    <span>{comment.when}</span>
-                                                    {(auth.is_admin || auth.user?.id === comment.user.id) && (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon-xs"
-                                                            onClick={() =>
-                                                                router.delete(`/comments/${comment.id}`, {
-                                                                    preserveScroll: true,
-                                                                })
-                                                            }
-                                                        >
-                                                            <Trash2Icon />
-                                                            <span className="sr-only">Delete comment</span>
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <p className="whitespace-pre-wrap text-foreground/90">{comment.body}</p>
-                                            <div>
-                                                <Button
-                                                    variant={mine ? 'secondary' : 'ghost'}
-                                                    size="xs"
-                                                    onClick={() => toggleLike(comment.id)}
-                                                >
-                                                    <HeartIcon
-                                                        data-icon="inline-start"
-                                                        className={mine ? 'fill-current text-rose-500' : undefined}
-                                                    />
-                                                    {count}
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            <Separator />
-
-                            <Form
-                                action={`/tasks/${task.id}/comments`}
-                                method="post"
-                                resetOnSuccess
-                                disableWhileProcessing
-                                options={{ preserveScroll: true }}
-                            >
-                                {({ errors, processing }) => (
-                                    <FieldGroup>
-                                        <Field data-invalid={Boolean(errors.body)}>
-                                            <FieldLabel htmlFor="comment-body">Add a comment</FieldLabel>
-                                            <Textarea
-                                                id="comment-body"
-                                                name="body"
-                                                placeholder="Share an update or ask a teammate..."
-                                                rows={3}
-                                                required
-                                                aria-invalid={Boolean(errors.body)}
-                                            />
-                                            {errors.body && <FieldError>{errors.body}</FieldError>}
-                                        </Field>
-                                        <div>
-                                            <Button type="submit" size="sm" disabled={processing}>
-                                                {processing && <Spinner data-icon="inline-start" />}
-                                                Post comment
-                                            </Button>
-                                        </div>
-                                    </FieldGroup>
-                                )}
-                            </Form>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="flex flex-col gap-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Details</CardTitle>
-                            <CardDescription>Each change sends a partial PATCH.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
-                            <FieldGroup>
-                                <Field>
-                                    <FieldLabel>Status</FieldLabel>
-                                    <Select
-                                        value={task.status}
-                                        disabled={!can.update}
-                                        onValueChange={(v) => v && patchTask({ status: v as TaskStatus })}
-                                    >
-                                        <SelectTrigger className="w-full">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectGroup>
-                                                <SelectItem value="todo">To do</SelectItem>
-                                                <SelectItem value="in_progress">In progress</SelectItem>
-                                                <SelectItem value="review">In review (starts workflow)</SelectItem>
-                                                <SelectItem value="done">Done</SelectItem>
-                                            </SelectGroup>
-                                        </SelectContent>
-                                    </Select>
-                                </Field>
-
-                                <Field>
-                                    <FieldLabel>Priority</FieldLabel>
-                                    <Select
-                                        value={task.priority}
-                                        disabled={!can.update}
-                                        onValueChange={(v) => v && patchTask({ priority: v as Priority })}
-                                    >
-                                        <SelectTrigger className="w-full">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectGroup>
-                                                <SelectItem value="low">Low</SelectItem>
-                                                <SelectItem value="medium">Medium</SelectItem>
-                                                <SelectItem value="high">High</SelectItem>
-                                                <SelectItem value="urgent">Urgent</SelectItem>
-                                            </SelectGroup>
-                                        </SelectContent>
-                                    </Select>
-                                </Field>
-
-                                <Field>
-                                    <FieldLabel>Assignee (useHttp)</FieldLabel>
-                                    <AssigneePicker
-                                        projectSlug={project.slug}
-                                        value={task.assignee ?? null}
-                                        disabled={!can.update}
-                                        onSelect={(userId) => patchTask({ assignee_id: userId })}
-                                    />
-                                </Field>
-
-                                <Field>
-                                    <FieldLabel htmlFor="task-due-on">Due date</FieldLabel>
-                                    <Input
-                                        id="task-due-on"
-                                        type="date"
-                                        value={dueOn}
-                                        disabled={!can.update}
-                                        onChange={(e) => {
-                                            setDueOn(e.target.value);
-                                            patchTask({ due_on: e.target.value || null });
-                                        }}
-                                    />
-                                </Field>
-                            </FieldGroup>
-
-                            <Separator />
-
-                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <StatusBadge status={task.status} />
-                                <PriorityBadge priority={task.priority} />
-                                {task.creator && <Badge variant="outline">By {task.creator.name}</Badge>}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Task Activity</CardTitle>
-                            <CardDescription>Loaded via &lt;WhenVisible&gt;.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <WhenVisible
-                                data="activity"
-                                fallback={
-                                    <div className="flex flex-col gap-2">
-                                        <Skeleton className="h-3.5 w-full" />
-                                        <Skeleton className="h-3.5 w-2/3" />
-                                    </div>
-                                }
-                            >
-                                {activity && activity.length > 0 ? (
-                                    <ul className="flex flex-col gap-2 text-xs">
-                                        {activity.map((item) => (
-                                            <li key={item.id} className="flex flex-col gap-0.5">
-                                                <span>
-                                                    <span className="font-medium">{item.user?.name ?? 'System'}</span>{' '}
-                                                    <span className="text-muted-foreground">{item.description}</span>
-                                                </span>
-                                                <span className="font-mono text-[10px] text-muted-foreground">
-                                                    {new Date(item.created_at).toLocaleString()}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <p className="text-xs text-muted-foreground">No task activity yet.</p>
-                                )}
-                            </WhenVisible>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
-        </AppLayout>
+                </Form>
+            )}
+        </div>
     );
 }

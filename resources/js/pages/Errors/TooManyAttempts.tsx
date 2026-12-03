@@ -1,10 +1,9 @@
 import { Link } from '@inertiajs/react';
-import { ClockIcon } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Explain } from '@/learn/Explain';
 
 export default function TooManyAttempts({ seconds }: { seconds: number }) {
     const [remaining, setRemaining] = useState(seconds);
@@ -12,34 +11,36 @@ export default function TooManyAttempts({ seconds }: { seconds: number }) {
     useEffect(() => {
         if (remaining <= 0) return;
         const timer = setInterval(() => {
-            setRemaining((s) => Math.max(0, s - 1));
+            setRemaining((current) => Math.max(0, current - 1));
         }, 1000);
         return () => clearInterval(timer);
-    }, [remaining]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
-            <Card className="w-full max-w-md text-center">
-                <CardHeader className="items-center">
-                    <div className="flex size-12 items-center justify-center rounded-full bg-muted">
-                        <ClockIcon className="size-6 text-muted-foreground" />
-                    </div>
-                    <Badge variant="outline" className="font-mono">
-                        429 Too Many Requests
-                    </Badge>
-                    <CardTitle>Slow down a moment</CardTitle>
-                    <CardDescription>
+        <Explain id="errors.throttle" className="mx-auto my-12 max-w-md">
+            <div className="grid justify-items-center gap-4 rounded-xl border bg-card p-8 text-center shadow-sm">
+                <span className="flex size-12 items-center justify-center rounded-full bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">
+                    <Clock className="size-6" />
+                </span>
+                <div className="grid gap-1">
+                    <p className="font-mono text-xs text-muted-foreground">HTTP 429 Too Many Requests</p>
+                    <h1 className="text-xl font-semibold">Slow down for a moment</h1>
+                    <p className="text-sm text-muted-foreground">
                         {remaining > 0
-                            ? `Rate limit reached. Try again in ${remaining} second${remaining === 1 ? '' : 's'}.`
-                            : 'You can try your request again now.'}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Button variant="outline" render={<Link href="/dashboard" />}>
-                        Return to workspace
+                            ? `You’ve hit the rate limit for this action. Try again in ${remaining}s.`
+                            : 'You can try that action again now.'}
+                    </p>
+                </div>
+                <div className="flex gap-2 pt-2">
+                    <Button variant="outline" onClick={() => window.history.back()}>
+                        Go back
                     </Button>
-                </CardContent>
-            </Card>
-        </div>
+                    <Button nativeButton={false} render={<Link href="/dashboard" />}>
+                        Dashboard
+                    </Button>
+                </div>
+            </div>
+        </Explain>
     );
 }

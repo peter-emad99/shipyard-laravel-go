@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
+	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
@@ -17,7 +18,7 @@ import (
 
 type UpdateProfileForm struct {
 	Name   string      `json:"name"`
-	Email  string      `json:"email"`
+	Email  string      `json:"email" transform:"lowercase"`
 	Avatar *web.Upload `json:"avatar"`
 }
 
@@ -44,6 +45,8 @@ func (f *DeleteAccountForm) Rules() validation.Rules {
 func Edit(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 
+	head.Merge(r, head.Head{Title: "Profile"})
+
 	return inertia.Render("Profile/Edit", inertia.Props{
 		"profile":       user.Summary(),
 		"has_api_token": user.APIToken != nil && *user.APIToken != "",
@@ -54,7 +57,7 @@ func Edit(r *web.Request) *web.Response {
 
 func Update(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	form, err := r.Validate[UpdateProfileForm]()
+	form, err := r.ValidateIn[UpdateProfileForm]("profile")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -104,7 +107,7 @@ func Update(r *web.Request) *web.Response {
 
 func Destroy(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	if _, err := r.Validate[DeleteAccountForm](); err != nil {
+	if _, err := r.ValidateIn[DeleteAccountForm]("delete"); err != nil {
 		return web.Fail(err)
 	}
 

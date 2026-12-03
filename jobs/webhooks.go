@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/db"
@@ -78,5 +79,10 @@ func (j DeliverWebhook) Handle(ctx context.Context) error {
 		return fmt.Errorf("delivering %s webhook for project %d: %w", j.Event, project.ID, err)
 	}
 
+	return nil
+}
+
+func (j DeliverWebhook) Failed(ctx context.Context, err error) error {
+	slog.ErrorContext(ctx, "webhook delivery permanently failed", "project_id", j.ProjectID, "event", j.Event, "error", err)
 	return nil
 }

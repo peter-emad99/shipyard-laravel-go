@@ -8,12 +8,14 @@ import (
 	"go.laravel.com/event"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/notification"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/events"
 	"app/models"
+	"app/notifications"
 	"app/support"
 )
 
@@ -24,7 +26,7 @@ type AssignableMember struct {
 }
 
 type InviteMemberForm struct {
-	Email string `json:"email"`
+	Email string `json:"email" transform:"lowercase"`
 	Role  string `json:"role"`
 }
 
@@ -79,7 +81,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[InviteMemberForm]()
+	form, err := r.ValidateIn[InviteMemberForm]("invite")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -108,6 +110,11 @@ func Store(r *web.Request) *web.Response {
 
 	actor := models.CurrentUser(r)
 	_ = models.RecordProjectActivity(r, project.ID, &actor.ID, fmt.Sprintf("added %s as %s", invitee.Name, models.MemberRole(form.Role).Label()))
+	_ = notification.Send(r, notifications.InboxNotice{
+		Title: fmt.Sprintf("You joined %s", project.Name),
+		Body:  fmt.Sprintf("%s added you as %s.", actor.Name, models.MemberRole(form.Role).Label()),
+		URL:   "/projects/" + project.Slug,
+	}, &invitee)
 	_ = event.Dispatch(r, events.ProjectChanged{
 		ProjectID: project.ID,
 		ActorID:   support.ActorID(r),

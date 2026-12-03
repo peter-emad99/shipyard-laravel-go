@@ -1,87 +1,68 @@
 import { router } from '@inertiajs/react';
 
-import { LearnBadge } from '@/components/LearnBadge';
+import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { AppLayout } from '@/layouts/AppLayout';
+import { Explain } from '@/learn/Explain';
 
 interface Props {
-    mine: {
-        kanban_board: boolean;
-        dashboard_insights: boolean;
-        maintenance_banner: boolean;
-    };
+    mine: Record<string, boolean | string>;
+    everyone: Record<string, boolean | string>;
 }
 
-export default function AdminFeatures({ mine }: Props) {
-    function toggle(feature: string, scope: 'me' | 'everyone', enabled: boolean) {
-        router.put('/admin/features', { feature, scope, enabled }, { preserveScroll: true });
-    }
+const descriptions: Record<string, string> = {
+    kanban_board:
+        'Kanban board route. Defaults: on for admins, 50% lottery for everyone else (resolved once, then stored).',
+    dashboard_insights: 'Insights panel on the dashboard. Defaults: on for verified users.',
+    maintenance_banner: 'Global banner shown on every page. A scope-less flag.',
+};
 
-    const flags = [
-        {
-            key: 'kanban_board',
-            title: 'Kanban Board',
-            description: 'Enables the /projects/{project}/board view (default: admins + 50% lottery).',
-            scoped: true,
-            active: mine.kanban_board,
-        },
-        {
-            key: 'dashboard_insights',
-            title: 'Dashboard Insights',
-            description: 'Shows the deferred & rescued insights card on /dashboard (default: verified users).',
-            scoped: true,
-            active: mine.dashboard_insights,
-        },
-        {
-            key: 'maintenance_banner',
-            title: 'Maintenance Banner',
-            description: 'Global feature.Global flag displaying a workspace-wide announcement banner.',
-            scoped: false,
-            active: mine.maintenance_banner,
-        },
-    ];
+export default function Features({ mine, everyone }: Props) {
+    const maintenanceActive = everyone.maintenance_banner === true;
 
     return (
-        <AppLayout
-            title="Admin · Feature Flags"
-            actions={<LearnBadge lessonId="admin-features" label="Feature Flags" />}
-        >
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-                {flags.map((flag) => (
-                    <Card key={flag.key}>
-                        <CardHeader className="flex flex-row items-start justify-between gap-4">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    {flag.title}
-                                    <Badge variant="outline" className="font-mono text-[11px]">
-                                        {flag.key}
-                                    </Badge>
-                                </CardTitle>
-                                <CardDescription>{flag.description}</CardDescription>
-                            </div>
-                            <Switch
-                                checked={flag.active}
-                                onCheckedChange={(checked) =>
-                                    toggle(flag.key, flag.scoped ? 'me' : 'everyone', checked)
-                                }
-                            />
-                        </CardHeader>
-                        {flag.scoped && (
-                            <CardContent className="flex flex-wrap gap-2 border-t border-border pt-3">
-                                <Button variant="outline" size="xs" onClick={() => toggle(flag.key, 'everyone', true)}>
-                                    Enable for everyone
-                                </Button>
-                                <Button variant="outline" size="xs" onClick={() => toggle(flag.key, 'everyone', false)}>
-                                    Disable for everyone
-                                </Button>
-                            </CardContent>
-                        )}
-                    </Card>
-                ))}
+        <>
+            <PageHeader
+                title="Feature flags"
+                description="Flip flags for yourself or for everyone. Values are stored in the features table."
+            />
+            <Explain id="admin.features" className="max-w-3xl">
+                <div className="divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
+                    {Object.entries(mine).map(([name, value]) => (
+                        <FlagRow key={name} name={name} scope="me" active={value === true} />
+                    ))}
+                    <FlagRow name="maintenance_banner" scope="everyone" active={maintenanceActive} />
+                </div>
+            </Explain>
+        </>
+    );
+}
+
+function FlagRow({ name, scope, active }: { name: string; scope: 'me' | 'everyone'; active: boolean }) {
+    return (
+        <div className="flex items-center gap-4 px-5 py-4">
+            <div className="min-w-0 flex-1">
+                <p className="font-mono text-sm font-medium">{name}</p>
+                <p className="text-xs text-muted-foreground">{descriptions[name]}</p>
             </div>
-        </AppLayout>
+            <Badge variant="secondary">{scope === 'me' ? 'for me' : 'everyone'}</Badge>
+            <Switch
+                checked={active}
+                aria-label={name}
+                onCheckedChange={(next) =>
+                    router.put(
+                        '/admin/features',
+                        { feature: name, scope, enabled: next },
+                        {
+                            preserveScroll: true,
+                            optimistic: (props) =>
+                                scope === 'me'
+                                    ? { mine: { ...(props.mine as Props['mine']), [name]: next } }
+                                    : { everyone: { ...(props.everyone as Props['everyone']), [name]: next } },
+                        },
+                    )
+                }
+            />
+        </div>
     );
 }

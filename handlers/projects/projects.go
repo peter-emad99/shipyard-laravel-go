@@ -106,7 +106,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	head.Merge(r, head.Head{Title: "Projects"})
+	title := "Projects"
+	if filters.Archived {
+		title = "Archived projects"
+	}
+	head.Merge(r, head.Head{Title: title})
 
 	return inertia.Render("Projects/Index", inertia.Props{
 		"projects": projects,
@@ -186,7 +190,11 @@ func RenderView(r *web.Request, view string) *web.Response {
 	projectID := project.ID
 	projectChannel := broadcast.Private("projects." + formatID(projectID))
 
-	head.Merge(r, head.Head{Title: project.Name})
+	desc := ""
+	if project.Description != nil {
+		desc = *project.Description
+	}
+	head.Merge(r, head.Head{Title: project.Name, Description: desc})
 
 	return inertia.Render("Projects/Show", inertia.Props{
 		"view": view,
@@ -208,6 +216,8 @@ func RenderView(r *web.Request, view string) *web.Response {
 				WhereEq("project_id", projectID).
 				With("assignee", "creator").
 				WithCount("comments", "attachments", "checklist").
+				OrderBy("completed_at").
+				OrderBy("due_on").
 				OrderByDesc("id")
 			if filters.Status != "" {
 				q = q.WhereEq("status", filters.Status)
@@ -223,9 +233,9 @@ func RenderView(r *web.Request, view string) *web.Response {
 		"stats": inertia.Defer(func(ctx context.Context) (events.ProjectStats, error) {
 			return actions.GetProjectStats(ctx, projectID)
 		}, "stats").LiveOn(projectChannel, events.ProjectStatsRefreshed{}),
-		"activity": inertia.Optional(func(ctx context.Context) ([]models.Activity, error) {
+		"activity": inertia.Optional(func(ctx context.Context) ([]models.ActivityEntry, error) {
 			return projectActivities(ctx, projectID, 20)
-		}),
+		}).LiveOn(projectChannel, events.TaskChanged{}, events.ProjectChanged{}),
 	})
 }
 
@@ -235,7 +245,7 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Authorize(r, models.ManageProject(&project)); err != nil {
+	if err := auth.Authorize(r, models.UpdateProject(r, &project)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -308,7 +318,7 @@ func Destroy(r *web.Request) *web.Response {
 	return web.Redirect("/projects")
 }
 
-func projectActivities(ctx context.Context, projectID int64, limit int) ([]models.Activity, error) {
+func projectActivities(ctx context.Context, projectID int64, limit int) ([]models.ActivityEntry, error) {
 	taskIDs, err := db.Select[struct {
 		ID int64 `db:"id"`
 	}](ctx, "select id from tasks where project_id = ?", projectID)
@@ -321,8 +331,8 @@ func projectActivities(ctx context.Context, projectID int64, limit int) ([]model
 		ids = append(ids, row.ID)
 	}
 
-	q := model.Query[models.Activity]().
-		With("user").
+	list, err := model.Query[models.Activity]().
+		With("user", "subject").
 		WhereGroup(func(sub *model.Builder[models.Activity]) *model.Builder[models.Activity] {
 			sub = sub.WhereGroup(func(p *model.Builder[models.Activity]) *model.Builder[models.Activity] {
 				return p.WhereEq("subject_type", "project").WhereEq("subject_id", projectID)
@@ -335,9 +345,13 @@ func projectActivities(ctx context.Context, projectID int64, limit int) ([]model
 			return sub
 		}).
 		OrderByDesc("id").
-		Limit(limit)
+		Limit(limit).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	return q.Get(ctx)
+	return models.DescribeActivities(ctx, list), nil
 }
 
 func formatID(id int64) string {

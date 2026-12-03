@@ -51,7 +51,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(support.NewProjectArchivedError("Unarchive this project before editing checklists."))
 	}
 
-	form, err := r.Validate[UpdateChecklistForm]()
+	form, err := r.ValidateIn[UpdateChecklistForm]("checklist")
 	if err != nil {
 		return web.Fail(err)
 	}

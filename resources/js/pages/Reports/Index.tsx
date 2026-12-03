@@ -1,13 +1,15 @@
-import { Deferred, Link } from '@inertiajs/react';
+import { Deferred, router, usePrefetch } from '@inertiajs/react';
+import { RefreshCw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { LearnBadge } from '@/components/LearnBadge';
-import { SimpleBarChart } from '@/components/SimpleBarChart';
-import { PriorityBadge, ProjectDot } from '@/components/StatusBadge';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AppLayout } from '@/layouts/AppLayout';
+import { BarChart, LineChart } from '@/components/Charts';
+import { PageHeader, Panel, Skeleton } from '@/components/PageHeader';
+import { PageLink } from '@/components/PageLink';
+import { PriorityLabel } from '@/components/TaskBadges';
+import { Button } from '@/components/ui/button';
+import { Explain } from '@/learn/Explain';
+import { colorDot, formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type {
     AttentionItem,
     LatestProjectActivity,
@@ -19,178 +21,230 @@ import type {
 
 interface Props {
     daily_throughput?: ThroughputPoint[];
-    trend?: TrendPoint[];
     workload?: WorkloadPoint[];
+    trend?: TrendPoint[];
     leaderboard?: LeaderboardEntry[];
     needs_attention?: AttentionItem[];
     latest_activity?: LatestProjectActivity[];
 }
 
-export default function ReportsIndex({
-    daily_throughput,
-    trend,
-    workload,
-    leaderboard,
-    needs_attention,
-    latest_activity,
+export default function Index({
+    daily_throughput = [],
+    workload = [],
+    trend = [],
+    leaderboard = [],
+    needs_attention = [],
+    latest_activity = [],
 }: Props) {
     return (
-        <AppLayout title="Reports" actions={<LearnBadge lessonId="reports-sql" label="CTEs & Window Fns" />}>
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">14-Day Throughput</CardTitle>
-                        <CardDescription>Daily completions &amp; SUM() OVER running total.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred data="daily_throughput" fallback={<Skeleton className="h-44 w-full" />}>
-                            <SimpleBarChart
-                                data={(daily_throughput ?? []).map((p) => ({
-                                    label: p.day.slice(5),
-                                    value: p.completed,
-                                }))}
-                                primaryLabel="Completed"
-                            />
-                        </Deferred>
-                    </CardContent>
-                </Card>
+        <>
+            <PageHeader
+                title="Reports"
+                description="How work is moving across your active projects."
+                actions={<Refresh />}
+            />
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">30-Day Snapshot Trend</CardTitle>
-                        <CardDescription>Open vs Done from nightly project_snapshots.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred data="trend" fallback={<Skeleton className="h-44 w-full" />}>
-                            <SimpleBarChart
-                                data={(trend ?? []).map((p) => ({
-                                    label: p.day.slice(5),
-                                    value: p.done_tasks,
-                                    secondary: p.open_tasks,
-                                }))}
-                                primaryLabel="Done"
-                                secondaryLabel="Open"
-                            />
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                <Explain id="reports.throughput">
+                    <Panel title="Tasks completed, last 14 days">
+                        <Deferred data="daily_throughput" fallback={<ChartSkeleton />}>
+                            {daily_throughput.length > 0 && (
+                                <BarChart
+                                    label="Tasks completed per day"
+                                    days={daily_throughput.map((row) => row.day)}
+                                    series={{
+                                        label: 'completed',
+                                        color: '--series-1',
+                                        values: daily_throughput.map((row) => row.completed),
+                                    }}
+                                    detail={(index) => `${daily_throughput[index].running_total} so far`}
+                                />
+                            )}
                         </Deferred>
-                    </CardContent>
-                </Card>
+                    </Panel>
+                </Explain>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Upcoming 14-Day Workload</CardTitle>
-                        <CardDescription>Generated via WITH RECURSIVE calendar CTE.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred data="workload" fallback={<Skeleton className="h-44 w-full" />}>
-                            <SimpleBarChart
-                                data={(workload ?? []).map((p) => ({
-                                    label: p.day.slice(5),
-                                    value: p.due,
-                                }))}
-                                primaryLabel="Due"
-                            />
+                <Explain id="reports.trend">
+                    <Panel title="Open and done tasks, last 30 days">
+                        <Deferred data="trend" fallback={<ChartSkeleton legend />}>
+                            {trend.length === 0 ? (
+                                <Empty>No snapshots yet. The first one is taken tonight at 23:55 UTC.</Empty>
+                            ) : (
+                                <LineChart
+                                    label="Open and done tasks per day"
+                                    days={trend.map((row) => row.day)}
+                                    series={[
+                                        {
+                                            label: 'open',
+                                            color: '--series-1',
+                                            values: trend.map((row) => row.open_tasks),
+                                        },
+                                        {
+                                            label: 'done',
+                                            color: '--series-2',
+                                            values: trend.map((row) => row.done_tasks),
+                                        },
+                                    ]}
+                                />
+                            )}
                         </Deferred>
-                    </CardContent>
-                </Card>
-            </div>
+                    </Panel>
+                </Explain>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">30-Day Leaderboard</CardTitle>
-                        <CardDescription>Ranked with SQL RANK() OVER (ORDER BY completed DESC).</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred data="leaderboard" fallback={<Skeleton className="h-40 w-full" />}>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-12">#</TableHead>
-                                        <TableHead>Teammate</TableHead>
-                                        <TableHead className="text-right">Completed</TableHead>
-                                        <TableHead className="text-right">Open</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {(leaderboard ?? []).map((row) => (
-                                        <TableRow key={row.user_id}>
-                                            <TableCell className="font-mono">{row.position}</TableCell>
-                                            <TableCell className="font-medium">{row.name}</TableCell>
-                                            <TableCell className="text-right font-mono">{row.completed}</TableCell>
-                                            <TableCell className="text-right font-mono text-muted-foreground">
-                                                {row.open}
-                                            </TableCell>
-                                        </TableRow>
+                <Explain id="reports.cte" className="xl:col-span-2">
+                    <Panel title="Open tasks due, next 14 days">
+                        <Deferred data="workload" fallback={<ChartSkeleton />}>
+                            {workload.length > 0 && (
+                                <BarChart
+                                    label="Open tasks due per day"
+                                    days={workload.map((row) => row.day)}
+                                    series={{
+                                        label: 'due',
+                                        color: '--series-1',
+                                        values: workload.map((row) => row.due),
+                                    }}
+                                />
+                            )}
+                        </Deferred>
+                    </Panel>
+                </Explain>
+
+                <Explain id="reports.leaderboard">
+                    <Panel title="Leaderboard, last 30 days">
+                        <Deferred data="leaderboard" fallback={<ListSkeleton />}>
+                            {leaderboard.length === 0 ? (
+                                <Empty>Nobody has completed an assigned task in the last 30 days.</Empty>
+                            ) : (
+                                <ul className="divide-y">
+                                    {leaderboard.map((row) => (
+                                        <Row key={row.user_id}>
+                                            <span className="w-6 text-sm text-muted-foreground tabular-nums">
+                                                {row.position}
+                                            </span>
+                                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                                {row.name}
+                                            </span>
+                                            <span className="text-sm tabular-nums">{row.completed} done</span>
+                                            <span className="w-16 text-right text-xs text-muted-foreground tabular-nums">
+                                                {row.open} open
+                                            </span>
+                                        </Row>
                                     ))}
-                                </TableBody>
-                            </Table>
+                                </ul>
+                            )}
                         </Deferred>
-                    </CardContent>
-                </Card>
+                    </Panel>
+                </Explain>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Needs Attention</CardTitle>
-                        <CardDescription>Overdue + stale in-progress tasks combined with UNION ALL.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Deferred data="needs_attention" fallback={<Skeleton className="h-40 w-full" />}>
-                            <div className="flex flex-col divide-y divide-border">
-                                {(needs_attention ?? []).map((item) => (
-                                    <Link
-                                        key={`${item.reason}-${item.task_id}`}
-                                        href={`/tasks/${item.task_id}`}
-                                        className="flex items-center justify-between gap-2 py-2.5 text-sm hover:bg-muted/40"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="truncate font-medium">{item.title}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {item.project_name}
-                                                {item.due_on ? ` · Due ${item.due_on}` : ''}
-                                            </p>
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-1.5">
-                                            <PriorityBadge priority={item.priority} />
-                                            <Badge variant={item.reason === 'overdue' ? 'destructive' : 'outline'}>
-                                                {item.reason}
-                                            </Badge>
-                                        </div>
-                                    </Link>
-                                ))}
-                            </div>
+                <Explain id="reports.attention">
+                    <Panel title="Needs attention">
+                        <Deferred data="needs_attention" fallback={<ListSkeleton />}>
+                            {needs_attention.length === 0 ? (
+                                <Empty>Nothing is overdue or stuck.</Empty>
+                            ) : (
+                                <ul className="divide-y">
+                                    {needs_attention.map((task) => (
+                                        <Row key={task.task_id}>
+                                            <PageLink href={`/tasks/${task.task_id}`} className="min-w-0 flex-1">
+                                                <span className="block truncate text-sm font-medium hover:underline">
+                                                    {task.title}
+                                                </span>
+                                            </PageLink>
+                                            <PriorityLabel priority={task.priority} />
+                                            <span className="w-32 truncate text-right text-xs text-muted-foreground">
+                                                {task.reason === 'overdue'
+                                                    ? `Overdue since ${formatDate(task.due_on)}`
+                                                    : 'No change in 7 days'}
+                                            </span>
+                                        </Row>
+                                    ))}
+                                </ul>
+                            )}
                         </Deferred>
-                    </CardContent>
-                </Card>
+                    </Panel>
+                </Explain>
+
+                <Explain id="reports.activity" className="xl:col-span-2">
+                    <Panel title="Latest activity by project">
+                        <Deferred data="latest_activity" fallback={<ListSkeleton />}>
+                            {latest_activity.length === 0 ? (
+                                <Empty>You have no active projects.</Empty>
+                            ) : (
+                                <ul className="divide-y">
+                                    {latest_activity.map((row) => (
+                                        <Row key={row.project_slug}>
+                                            <span className={cn('size-2 shrink-0 rounded-full', colorDot[row.color])} />
+                                            <PageLink
+                                                href={`/projects/${row.project_slug}`}
+                                                className="w-40 shrink-0 truncate text-sm font-medium hover:underline"
+                                            >
+                                                {row.project_name}
+                                            </PageLink>
+                                            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                                                {row.description
+                                                    ? `${row.actor_name ? `${row.actor_name} ` : ''}${row.description}`
+                                                    : 'No activity yet'}
+                                            </span>
+                                            {row.happened_at && (
+                                                <span className="shrink-0 text-xs text-muted-foreground">
+                                                    {formatDate(row.happened_at)}
+                                                </span>
+                                            )}
+                                        </Row>
+                                    ))}
+                                </ul>
+                            )}
+                        </Deferred>
+                    </Panel>
+                </Explain>
             </div>
+        </>
+    );
+}
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-base">Latest Activity per Project</CardTitle>
-                    <CardDescription>Polymorphic project + task activities aggregated by MAX(id).</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Deferred data="latest_activity" fallback={<Skeleton className="h-32 w-full" />}>
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {(latest_activity ?? []).map((item) => (
-                                <Link
-                                    key={item.project_id}
-                                    href={`/projects/${item.project_slug}`}
-                                    className="flex flex-col gap-1 rounded-lg border border-border p-3 text-xs hover:bg-muted/40"
-                                >
-                                    <span className="flex items-center gap-2 font-medium text-foreground">
-                                        <ProjectDot color={item.color} />
-                                        {item.project_name}
-                                    </span>
-                                    <span className="line-clamp-2 text-muted-foreground">
-                                        {item.actor_name ? `${item.actor_name} ` : ''}
-                                        {item.description ?? 'No activity recorded yet.'}
-                                    </span>
-                                </Link>
-                            ))}
-                        </div>
-                    </Deferred>
-                </CardContent>
-            </Card>
-        </AppLayout>
+function Row({ children }: { children: ReactNode }) {
+    return <li className="flex h-10 items-center gap-3">{children}</li>;
+}
+
+function Empty({ children }: { children: ReactNode }) {
+    return <p className="text-sm text-muted-foreground">{children}</p>;
+}
+
+function Refresh() {
+    const { isPrefetched, flush } = usePrefetch();
+
+    return (
+        <Button
+            variant="outline"
+            onClick={() => {
+                flush();
+                router.reload();
+            }}
+        >
+            <RefreshCw /> {isPrefetched ? 'Refresh prefetched data' : 'Refresh'}
+        </Button>
+    );
+}
+
+function ChartSkeleton({ legend = false }: { legend?: boolean }) {
+    return (
+        <div className="grid gap-2">
+            {legend && <Skeleton className="h-4 w-28" />}
+            <Skeleton className="h-44 w-full" />
+            <div className="h-[15px]" />
+            <Skeleton className="h-4 w-24" />
+        </div>
+    );
+}
+
+function ListSkeleton() {
+    return (
+        <div className="divide-y">
+            {[0, 1, 2].map((i) => (
+                <div key={i} className="flex h-10 items-center">
+                    <Skeleton className="h-4 w-full" />
+                </div>
+            ))}
+        </div>
     );
 }
