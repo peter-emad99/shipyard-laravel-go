@@ -1,5 +1,5 @@
 import '../css/app.css';
-import { createInertiaApp, router } from '@inertiajs/react';
+import { config, createInertiaApp, http, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
 import Pusher from 'pusher-js';
@@ -68,6 +68,33 @@ if (typeof document !== 'undefined') {
         toast.error('Can’t reach the server. Check your connection and try again.', { id: 'offline' });
         return false;
     });
+
+    // A body over the upload limit is refused before it reaches Inertia, so the
+    // answer is plain text. A toast explains it better than the error modal.
+    router.on('httpException', ({ detail: { response } }) => {
+        if (response.status !== 413) return;
+        toast.error('That file is too big to upload.');
+        return false;
+    });
+
+    // Polls and live reloads don't reload the page after a deploy, so say so.
+    router.on('location', ({ detail: { versionChange } }) => {
+        if (!versionChange) return;
+        toast('A new version of Shipyard is ready.', {
+            id: 'new-version',
+            duration: Infinity,
+            action: { label: 'Reload', onClick: () => window.location.reload() },
+        });
+    });
+
+    http.onRequest((request) => ({
+        ...request,
+        headers: { ...request.headers, 'X-Timezone': Intl.DateTimeFormat().resolvedOptions().timeZone },
+    }));
+
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+        config.set('prefetch.cacheFor', '5m');
+    }
 }
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {

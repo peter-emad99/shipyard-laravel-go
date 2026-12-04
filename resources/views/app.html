@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{with .Data.theme}} data-theme="{{.}}"{{end}}{{if eq (print .Data.theme) "dark"}} class="dark"{{end}}>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
         <script>
             try {
-                const theme = localStorage.getItem('shipyard.theme') ?? 'system';
+                const theme = document.documentElement.dataset.theme ?? localStorage.getItem('shipyard.theme') ?? 'system';
                 const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
                 document.documentElement.classList.toggle('dark', dark);
             } catch {}

@@ -19,6 +19,7 @@ import (
 	"app/handlers/commentlikes"
 	"app/handlers/dashboard"
 	"app/handlers/emailverifications"
+	"app/handlers/golessons"
 	"app/handlers/learnsource"
 	"app/handlers/mailpreviews"
 	"app/handlers/newpasswords"
@@ -56,9 +57,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(middleware.CacheHeaders{Public: true, MaxAge: 5 * time.Minute}).
 		Inertia("/about", "About").WithHead(head.Head{Title: "About"})
 	route.Inertia("/learn", "Learn/Index").WithHead(head.Head{Title: "Learning Hub"})
+	route.Inertia("/learn/inertia", "Learn/Inertia").WithHead(head.Head{Title: "Inertia, concept by concept"})
 	route.Get("/learn/source", learnsource.Show).Name("learn.source")
 	route.Inertia("/compare", "Compare/Index").WithHead(head.Head{Title: "PHP vs Go"})
-	route.Inertia("/language", "Language/Index").WithHead(head.Head{Title: "Go for Laravel Developers"})
+	route.Inertia("/language", "Language/Index").WithHead(head.Head{Title: "Go course"})
+	route.Get("/language/{lesson}", golessons.Show).Name("language.show")
+	route.Inertia("/tours", "Tours/Index").WithHead(head.Head{Title: "Code tours"})
 	route.Get("/help", func(*web.Request) *web.Response {
 		return inertia.Location("https://inertiajs.com/docs/v3")
 	})
@@ -176,10 +180,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
 		route.Post("/notifications/read", readnotifications.Store).Name("notifications.read")
 
-		route.Get("/reports", reports.Index).Name("reports.index")
+		route.Get("/reports", reports.Index).Middleware(web.MiddlewareFunc(appmw.WithoutSSR)).Name("reports.index")
 		route.Get("/search", search.Index).Name("search.index")
 
-		route.Middleware(web.MiddlewareFunc(appmw.EnsureAdmin)).Group(func(route *routing.Router) {
+		route.Middleware(web.MiddlewareFunc(appmw.EnsureAdmin), web.MiddlewareFunc(appmw.WithoutSSR)).Group(func(route *routing.Router) {
 			route.Get("/admin/features", adminfeatures.Index).Name("admin.features.index")
 			route.Put("/admin/features", adminfeatures.Update).Name("admin.features.update")
 			route.Get("/admin/users", adminusers.Index).Name("admin.users.index")

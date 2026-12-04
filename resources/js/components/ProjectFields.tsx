@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { useId } from 'react';
 
 import { Field } from '@/components/Field';
@@ -25,6 +26,8 @@ export function ProjectFields({
     onChange: (changes: Partial<ProjectData>) => void;
 }) {
     const id = useId();
+    // The validation rule's list, shared once per session; the local list covers guests.
+    const colors = usePage().props.project_colors ?? projectColors;
 
     return (
         <>
@@ -52,7 +55,7 @@ export function ProjectFields({
                     aria-labelledby={id}
                     className="flex gap-2"
                 >
-                    {projectColors.map((color) => (
+                    {colors.map((color) => (
                         <RadioGroupItem
                             key={color}
                             value={color}

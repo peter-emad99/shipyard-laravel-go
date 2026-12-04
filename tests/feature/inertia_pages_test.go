@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"testing"
 
 	"go.laravel.com/feature"
@@ -20,8 +21,11 @@ func TestPublicAndAuthInertiaPagesRender(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("Welcome")
 	client.Get("/about").AssertOK().AssertInertia("About")
 	client.Get("/learn").AssertOK().AssertInertia("Learn/Index")
+	client.Get("/learn/inertia").AssertOK().AssertInertia("Learn/Inertia")
 	client.Get("/compare").AssertOK().AssertInertia("Compare/Index")
 	client.Get("/language").AssertOK().AssertInertia("Language/Index")
+	client.Get("/tours").AssertOK().AssertInertia("Tours/Index")
+	client.Get("/language/unknown").AssertNotFound()
 	client.Get("/login").AssertOK().AssertInertia("auth/Login")
 	client.Get("/register").AssertOK().AssertInertia("auth/Register")
 	client.Get("/forgot-password").AssertOK().AssertInertia("auth/ForgotPassword")
@@ -32,6 +36,25 @@ func TestPublicAndAuthInertiaPagesRender(t *testing.T) {
 		AssertOK().
 		AssertInertia("auth/VerifyEmail").
 		AssertProp("email", unverified.Email)
+}
+
+func TestEveryGoExerciseHasALessonPage(t *testing.T) {
+	client := tests.New(t)
+
+	entries, err := os.ReadDir("../../learn")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		client.Get("/language/"+entry.Name()).
+			AssertOK().
+			AssertInertia("Language/Show").
+			AssertProp("lesson", entry.Name())
+	}
 }
 
 func TestAuthenticatedWorkspaceAndAdminInertiaPagesRender(t *testing.T) {

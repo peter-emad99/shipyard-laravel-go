@@ -115,7 +115,6 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("Projects/Index", inertia.Props{
 		"projects": projects,
 		"filters":  filters,
-		"colors":   models.AllowedProjectColors,
 	})
 }
 
@@ -254,7 +253,6 @@ func Edit(r *web.Request) *web.Response {
 	return inertia.Render("Projects/Edit", inertia.Props{
 		"project":    project,
 		"has_secret": project.WebhookSecret != nil && project.WebhookSecret.Value != "",
-		"colors":     models.AllowedProjectColors,
 	})
 }
 

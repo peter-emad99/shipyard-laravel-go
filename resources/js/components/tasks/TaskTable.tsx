@@ -151,7 +151,11 @@ function Row({
     const done = task.status === 'done';
 
     return (
-        <TableRow className={cn('h-12', task.pending && 'animate-pulse')} aria-busy={task.pending}>
+        <TableRow
+            data-task-id={task.id}
+            className={cn('h-12', task.pending && 'animate-pulse')}
+            aria-busy={task.pending}
+        >
             <TableCell className="pl-4">
                 <Checkbox
                     checked={done}

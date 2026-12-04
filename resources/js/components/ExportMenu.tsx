@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { progress as topBar, router } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -61,7 +61,10 @@ function useExportProgress(url: string) {
     useEffect(() => {
         if (!watching) return;
         const source = new EventSource(url);
+        // The same bar Inertia shows for slow visits, driven by the export's own progress.
+        topBar.start();
         const stop = () => {
+            topBar.finish();
             setWatching(false);
             setProgress(null);
         };
@@ -70,6 +73,7 @@ function useExportProgress(url: string) {
             try {
                 const next = JSON.parse(event.data) as ProgressEvent;
                 setProgress(next);
+                if (next.state === 'writing') topBar.set((next.percent ?? 0) / 100);
                 if (next.state === 'done') {
                     toast.success('Your CSV is in your email.');
                     stop();
@@ -83,7 +87,10 @@ function useExportProgress(url: string) {
         });
         source.addEventListener('error', stop);
 
-        return () => source.close();
+        return () => {
+            source.close();
+            topBar.finish();
+        };
     }, [url, watching]);
 
     return { progress, watch: () => setWatching(true) };

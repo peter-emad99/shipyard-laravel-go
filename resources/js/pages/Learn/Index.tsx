@@ -1,16 +1,22 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    ArrowDown,
     ArrowRight,
     ArrowRightLeft,
     BookOpen,
+    ChevronDown,
+    ChevronRight,
     Code2,
     FileCode,
     GraduationCap,
     Languages,
+    Layers,
     LayoutGrid,
+    Route,
     Search,
+    X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { PageLink } from '@/components/PageLink';
@@ -21,6 +27,8 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { renderInlineCode } from '@/learn/CodeDrawer';
+import { lessons as courseLessons } from '@/learn/course';
+import { LessonLinks } from '@/learn/course/parts';
 import { language } from '@/learn/language';
 import { useLearning } from '@/learn/LearningContext';
 import { lessons } from '@/learn/lessons';
@@ -31,13 +39,19 @@ import { cn } from '@/lib/utils';
 type Side = 'All' | 'Laravel' | 'Inertia';
 
 export default function LearnIndex() {
-    const { enabled, toggle } = useLearning();
+    const { enabled, toggle, open } = useLearning();
     const { url } = usePage();
     const [side, setSide] = useState<Side>('All');
     const [query, setQuery] = useState('');
+    const [archOpen, setArchOpen] = useState(false);
 
     const params = new URLSearchParams(url.split('?')[1]);
     const scope = scopeById.get(params.get('scope') ?? '');
+    const linkedTopic = params.get('topic');
+
+    useEffect(() => {
+        if (linkedTopic) open(linkedTopic);
+    }, [linkedTopic, open]);
 
     const choose = (id?: string) =>
         router.replace({
@@ -80,7 +94,13 @@ export default function LearnIndex() {
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <Button nativeButton={false} render={<PageLink href="/language" />}>
-                            <Languages /> {language.name} basics
+                            <Languages /> {language.name} course
+                        </Button>
+                        <Button variant="outline" nativeButton={false} render={<PageLink href="/tours" />}>
+                            <Route /> Code tours
+                        </Button>
+                        <Button variant="outline" nativeButton={false} render={<PageLink href="/learn/inertia" />}>
+                            <Layers /> Inertia, concept by concept
                         </Button>
                         <Button variant="outline" nativeButton={false} render={<PageLink href="/compare" />}>
                             <ArrowRightLeft /> Compare with Laravel PHP
@@ -129,37 +149,54 @@ export default function LearnIndex() {
                             </Button>
                         </HowTo>
                     </section>
-                    <Architecture />
+                    <Architecture open={archOpen} onToggle={() => setArchOpen((v) => !v)} />
                 </>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <ToggleGroup
-                    variant="outline"
-                    spacing={0}
-                    value={[side]}
-                    onValueChange={(value) => {
-                        const next = value[0];
-                        if (next) setSide(next as Side);
-                    }}
-                    aria-label="Framework"
-                    className="bg-card"
-                >
-                    {(['All', 'Laravel', 'Inertia'] as const).map((value) => (
-                        <ToggleGroupItem key={value} value={value} className="px-3">
-                            {value}
-                        </ToggleGroupItem>
-                    ))}
-                </ToggleGroup>
+                <div className="flex flex-wrap items-center gap-2">
+                    <ToggleGroup
+                        variant="outline"
+                        spacing={0}
+                        value={[side]}
+                        onValueChange={(value) => {
+                            const next = value[0];
+                            if (next) setSide(next as Side);
+                        }}
+                        aria-label="Framework"
+                        className="bg-card"
+                    >
+                        {(['All', 'Laravel', 'Inertia'] as const).map((value) => (
+                            <ToggleGroupItem key={value} value={value} className="px-3">
+                                {value}
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
+                    {rows.length > 0 && (
+                        <Button variant="outline" size="sm" nativeButton={false} render={<a href="#feature-matrix" />}>
+                            <ArrowDown className="size-3.5" /> Matrix ({rows.length})
+                        </Button>
+                    )}
+                </div>
                 <div className="relative w-full sm:w-72">
-                    <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={scope ? `Search in ${scope.title}` : 'Search everything'}
                         aria-label="Search topics and features"
-                        className="bg-card pl-9"
+                        className="bg-card pr-8 pl-9"
                     />
+                    {query && (
+                        <button
+                            type="button"
+                            onClick={() => setQuery('')}
+                            aria-label="Clear search"
+                            className="absolute top-2 right-2 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                            <X className="size-4" />
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -167,8 +204,19 @@ export default function LearnIndex() {
                 <Empty className="border">
                     <EmptyHeader>
                         <EmptyTitle>Nothing matches</EmptyTitle>
-                        <EmptyDescription>Try another word, or choose “Everything”.</EmptyDescription>
+                        <EmptyDescription>Try another word, or reset your filters.</EmptyDescription>
                     </EmptyHeader>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setQuery('');
+                            setSide('All');
+                            if (scope) choose();
+                        }}
+                    >
+                        Reset filters
+                    </Button>
                 </Empty>
             )}
 
@@ -247,6 +295,9 @@ function ScopeIntro({ scope }: { scope: Scope }) {
     );
 }
 
+const lessonsUsing = (topicId: string) =>
+    courseLessons.filter((lesson) => lesson.hub?.includes(topicId)).map((lesson) => lesson.id);
+
 function TopicCard({ topic }: { topic: Topic }) {
     const { open } = useLearning();
 
@@ -275,6 +326,12 @@ function TopicCard({ topic }: { topic: Topic }) {
                     </Badge>
                 ))}
             </div>
+            {lessonsUsing(topic.id).length > 0 && (
+                <div className="grid gap-1">
+                    <p className="text-[11px] font-medium text-muted-foreground">Go lessons behind it</p>
+                    <LessonLinks ids={lessonsUsing(topic.id)} />
+                </div>
+            )}
             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                 <Button variant="outline" size="sm" onClick={() => open(topic.id)}>
                     <Code2 /> {lessons[topic.id] ? 'Study it' : 'Show the code'}
@@ -293,7 +350,7 @@ function FeatureTable({ rows }: { rows: FeatureRow[] }) {
     const { open } = useLearning();
 
     return (
-        <section className="grid grid-cols-1 gap-3">
+        <section id="feature-matrix" className="grid scroll-mt-20 grid-cols-1 gap-3">
             <div>
                 <h2 className="text-lg font-semibold">Feature matrix</h2>
                 <p className="text-sm text-muted-foreground">
@@ -405,50 +462,85 @@ function Flow({
     );
 }
 
-function Architecture() {
+function Architecture({ open, onToggle }: { open: boolean; onToggle: () => void }) {
     return (
-        <section className="grid gap-5 rounded-xl border bg-card p-5 shadow-sm">
-            <h2 className="text-lg font-semibold">How a request flows</h2>
-            <Flow
-                title="A page visit"
-                steps={[
-                    { side: 'Inertia', label: '<Link> click', detail: 'XHR with X-Inertia header' },
-                    { side: 'Laravel', label: 'Router + middleware', detail: 'routes/web.go' },
-                    { side: 'Laravel', label: 'Handler', detail: 'FromRoute, Authorize, Query' },
-                    { side: 'Laravel', label: 'inertia.Render', detail: 'inertia.Props + shared props' },
-                    { side: 'Inertia', label: 'Page component', detail: 'resources/js/pages/*.tsx' },
-                ]}
-            />
-            <Flow
-                title="A form submission"
-                steps={[
-                    { side: 'Inertia', label: '<Form> / useForm', detail: 'POST / PUT / PATCH / DELETE' },
-                    { side: 'Laravel', label: 'r.Validate / ValidateIn', detail: 'typed rules + error bag' },
-                    { side: 'Laravel', label: 'model.Create / Update', detail: 'hooks + model events' },
-                    { side: 'Laravel', label: 'flash + redirect', detail: '303 back' },
-                    { side: 'Inertia', label: 'Errors or toast', detail: 'optimistic props kept or rolled back' },
-                ]}
-            />
-            <Flow
-                title="A real-time update"
-                steps={[
-                    { side: 'Laravel', label: 'model.Updated[Task]', detail: 'model lifecycle event' },
-                    { side: 'Laravel', label: 'Listener', detail: 'records activity, broadcasts TaskChanged' },
-                    { side: 'Laravel', label: 'Queue → Reverb', detail: 'projects.{id} + tasks.{id}' },
-                    { side: 'Browser', label: 'Laravel Echo', detail: 'WebSocket event' },
-                    { side: 'Inertia', label: 'Live prop reload', detail: '.LiveOn().Throttle(1s)' },
-                ]}
-            />
-            <Flow
-                title="A long-running durable workflow"
-                steps={[
-                    { side: 'Laravel', label: 'Status → In review', detail: 'actions.HandleTaskTransition' },
-                    { side: 'Laravel', label: 'ReviewTask workflow', detail: 'run.Go parallel checks' },
-                    { side: 'Laravel', label: 'run.Inbox(token)', detail: 'suspended up to 3 days' },
-                    { side: 'Laravel', label: 'workflow.Deliver', detail: 'reviewer decides or clicks ResumeURL' },
-                    { side: 'Laravel', label: 'Steps continue', detail: 'complete or request changes' },
-                ]}
-            />
+        <section className="grid gap-4 rounded-xl border bg-card p-5 shadow-sm">
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                className="flex w-full items-center justify-between gap-2 text-left"
+            >
+                <div>
+                    <h2 className="text-lg font-semibold">How a request flows</h2>
+                    <p className="text-xs text-muted-foreground">
+                        Page visits, form submissions, real-time Reverb updates, and durable workflows.
+                    </p>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                    {open ? (
+                        <>
+                            Hide diagrams <ChevronDown className="size-3.5" />
+                        </>
+                    ) : (
+                        <>
+                            Show diagrams <ChevronRight className="size-3.5" />
+                        </>
+                    )}
+                </span>
+            </button>
+            {open && (
+                <div className="grid gap-5 border-t pt-4">
+                    <Flow
+                        title="A page visit"
+                        steps={[
+                            { side: 'Inertia', label: '<Link> click', detail: 'XHR with X-Inertia header' },
+                            { side: 'Laravel', label: 'Router + middleware', detail: 'routes/web.go' },
+                            { side: 'Laravel', label: 'Handler', detail: 'FromRoute, Authorize, Query' },
+                            { side: 'Laravel', label: 'inertia.Render', detail: 'inertia.Props + shared props' },
+                            { side: 'Inertia', label: 'Page component', detail: 'resources/js/pages/*.tsx' },
+                        ]}
+                    />
+                    <Flow
+                        title="A form submission"
+                        steps={[
+                            { side: 'Inertia', label: '<Form> / useForm', detail: 'POST / PUT / PATCH / DELETE' },
+                            { side: 'Laravel', label: 'r.Validate / ValidateIn', detail: 'typed rules + error bag' },
+                            { side: 'Laravel', label: 'model.Create / Update', detail: 'hooks + model events' },
+                            { side: 'Laravel', label: 'flash + redirect', detail: '303 back' },
+                            {
+                                side: 'Inertia',
+                                label: 'Errors or toast',
+                                detail: 'optimistic props kept or rolled back',
+                            },
+                        ]}
+                    />
+                    <Flow
+                        title="A real-time update"
+                        steps={[
+                            { side: 'Laravel', label: 'model.Updated[Task]', detail: 'model lifecycle event' },
+                            { side: 'Laravel', label: 'Listener', detail: 'records activity, broadcasts TaskChanged' },
+                            { side: 'Laravel', label: 'Queue → Reverb', detail: 'projects.{id} + tasks.{id}' },
+                            { side: 'Browser', label: 'Laravel Echo', detail: 'WebSocket event' },
+                            { side: 'Inertia', label: 'Live prop reload', detail: '.LiveOn().Throttle(1s)' },
+                        ]}
+                    />
+                    <Flow
+                        title="A long-running durable workflow"
+                        steps={[
+                            { side: 'Laravel', label: 'Status → In review', detail: 'actions.HandleTaskTransition' },
+                            { side: 'Laravel', label: 'ReviewTask workflow', detail: 'run.Go parallel checks' },
+                            { side: 'Laravel', label: 'run.Inbox(token)', detail: 'suspended up to 3 days' },
+                            {
+                                side: 'Laravel',
+                                label: 'workflow.Deliver',
+                                detail: 'reviewer decides or clicks ResumeURL',
+                            },
+                            { side: 'Laravel', label: 'Steps continue', detail: 'complete or request changes' },
+                        ]}
+                    />
+                </div>
+            )}
         </section>
     );
 }

@@ -39,7 +39,7 @@ export const topics: Topic[] = [
         area: 'App & layout',
         summary:
             '`bootstrap/app.go` wires every subsystem in one `laravel.Options` struct: routes, middleware, database migrations, seeders, console commands, scheduler, event listeners, queued jobs, workflows, feature flags, Inertia shared props, and custom error rendering.',
-        laravel: ['laravel.Options', 'services.New', 'inertia.Config', 'head.Config'],
+        laravel: ['laravel.Options', 'services.New', 'inertia.Middleware', 'head.Config'],
         inertia: ['Shared props', 'History encryption', 'Server-side rendering'],
         docs: [goDoc('Application lifecycle', 'lifecycle'), inertiaDoc('Server-side setup', 'server-side-setup')],
         refs: [
@@ -61,9 +61,9 @@ export const topics: Topic[] = [
         title: 'Shared props & recent projects',
         area: 'App & layout',
         summary:
-            '`share(r)` runs on every Inertia response and attaches `auth` (user, unread count, preferences), `features` (active flags), `flash`, and `recent_projects` from the session. Persistent `AppLayout` consumes these once without remounting between page visits.',
+            '`share(r)` (passed as `inertia.Middleware{Share: share}`) runs on every Inertia response and attaches `auth` (user summary, admin and verified flags, preferences), `features` (global flags plus the user’s own), the session `status`, a live `unread` count, and `recent_projects` from the session. One-time toasts travel separately as Inertia flash data. The persistent `AppLayout` reads them without remounting between visits.',
         page: '/dashboard',
-        laravel: ['inertia.Share', 'feature.All', 'feature.For(user).All', 'session.Get'],
+        laravel: ['inertia.Middleware{Share}', 'feature.All', 'feature.For(user).All', 'r.Session().Value'],
         inertia: ['Shared data', 'Persistent layouts', 'usePage()'],
         docs: [goDoc('Inertia', 'inertia'), inertiaDoc('Shared data', 'shared-data')],
         refs: [
@@ -155,9 +155,9 @@ export const topics: Topic[] = [
         title: 'Flash toasts & network error handling',
         area: 'App & layout',
         summary:
-            'Handlers attach one-time feedback with `web.Redirect(…).With("toast", …)` or `inertia.Flash`. On the client, `AppLayout` watches `flash` and triggers Sonner toasts, while `router.on("networkError")` intercepts dropped connections cleanly.',
+            'Handlers attach one-time feedback with `inertia.Flash(r, "toast", "Project created.")` before redirecting. On the client, `AppLayout` watches `flash` and shows Sonner toasts, while `router.on("networkError")` turns a dropped connection into a friendly message.',
         page: '/dashboard',
-        laravel: ['session flash', 'inertia.Flash'],
+        laravel: ['inertia.Flash'],
         inertia: ['Flash data', 'Global error events'],
         docs: [inertiaDoc('Flash data', 'shared-data')],
         refs: [
@@ -267,9 +267,9 @@ export const topics: Topic[] = [
         title: 'Registration, terms rule & onboarding workflow',
         area: 'Public & auth',
         summary:
-            'Creating an account validates `rule.Unique`, `rule.Password()`, `rule.Confirmed`, and `rule.Accepted` (terms checkbox), fires `model.Created[models.User]`, sends a signed email-verification link, and starts the durable `OnboardUser` workflow.',
+            'Creating an account validates `model.Unique[models.User]()`, `rule.Password`, `rule.Confirmed` and `rule.Accepted` (the terms checkbox), and sends a signed email-verification link. Creating the row fires `model.Created[models.User]`, and a listener starts the durable `OnboardUser` workflow.',
         page: '/register',
-        laravel: ['rule.Unique', 'rule.Password()', 'rule.Accepted', 'workflow.StartOnce'],
+        laravel: ['model.Unique[models.User]()', 'rule.Password', 'rule.Accepted', 'workflow.StartOnce'],
         inertia: ['<Form>', 'resetOnError'],
         docs: [goDoc('Validation', 'validation'), goDoc('Workflows', 'workflows')],
         refs: [
@@ -367,16 +367,16 @@ export const topics: Topic[] = [
         title: 'Cached KPI stats (stale-while-revalidate)',
         area: 'Dashboard',
         summary:
-            'Dashboard KPIs use `cache.Flexible` so repeat visits are instantaneous (2m fresh, 10m stale-while-revalidate). Model listeners invalidate the user’s key whenever tasks or projects change.',
+            'Dashboard KPIs (your active projects, your open and overdue tasks, and what you finished this week) use `cache.Flexible(r, key, time.Minute, 10*time.Minute, …)`: fresh for a minute, then served stale while it refreshes in the background, for up to 10 minutes. The four counts run in parallel with `task.Run`. Creating, updating, archiving or deleting a project forgets your key with `actions.ForgetDashboardStats`; task changes simply wait for the next refresh.',
         page: '/dashboard',
-        laravel: ['cache.Flexible', 'model.Query', 'actions.ForgetDashboardStats'],
+        laravel: ['cache.Flexible', 'task.Run', 'model.Query', 'actions.ForgetDashboardStats'],
         inertia: ['Typed page props'],
         docs: [goDoc('Cache', 'cache')],
         refs: [
             {
                 path: 'handlers/dashboard/dashboard.go',
                 anchor: 'func computeStats(ctx context.Context, userID int64, isAdmin bool) (DashboardStats, error) {',
-                note: 'Computes active projects, open, due-today, overdue, and weekly completed counts.',
+                note: 'Runs four counts in parallel: active projects, open, overdue, and done this week.',
             },
         ],
     },
@@ -385,7 +385,7 @@ export const topics: Topic[] = [
         title: 'Polymorphic activity feed (Deferred + Live)',
         area: 'Dashboard',
         summary:
-            'Activity entries use a polymorphic `subject` (`*Project` or `*Task`), formatted on the server with `date.ForHumans` and loaded via `inertia.Defer` so the hero KPIs paint first.',
+            'Activity entries use a polymorphic `subject` (`*Project` or `*Task`), formatted on the server with `date.ForHumans` and loaded via `inertia.Defer(…, "feed")` so the KPIs paint first.',
         page: '/dashboard',
         laravel: ['model:"morph_to"', 'date.ForHumans', 'inertia.Defer'],
         inertia: ['<Deferred>', 'Skeleton fallbacks'],
@@ -417,7 +417,7 @@ export const topics: Topic[] = [
             {
                 path: 'handlers/dashboard/dashboard.go',
                 anchor: 'func computeInsights(',
-                note: 'Computes grouped status counts (zero-padded) and top 5 projects.',
+                note: 'Computes grouped status counts (zero-padded) and the top 3 projects by open tasks.',
             },
             {
                 path: 'features/features.go',
@@ -431,7 +431,7 @@ export const topics: Topic[] = [
         title: 'System pulse with usePoll()',
         area: 'Dashboard',
         summary:
-            'System Pulse reads live queue depths (`Pending`, `Delayed`, `Reserved`) via `queue.From(ctx).Sizes(...)` inside an `inertia.Lazy` prop. On the client, `usePoll(5000, { only: ["pulse"] })` keeps it fresh while visible and pauses in background tabs.',
+            'System Pulse reads live queue depths (`Pending`, `Delayed`, `Reserved`) via `queue.From(ctx).Sizes(...)` inside an `inertia.Lazy` prop. On the client, `usePoll(5000, { only: ["pulse"] })` keeps it fresh, and Inertia slows polling down while the tab is in the background.',
         page: '/dashboard',
         laravel: ['queue.From(ctx).Sizes', 'inertia.Lazy'],
         inertia: ['usePoll()', 'Partial reloads'],
@@ -483,7 +483,7 @@ export const topics: Topic[] = [
         title: 'Scoped project list, counts & prefetch cache tags',
         area: 'Projects',
         summary:
-            'Projects use reusable scopes (`ActiveProjects` / `ArchivedProjects`), eager `.With("owner")`, `.WithCount("tasks", "open_tasks")`, and route model binding by `slug`. Project cards prefetch on hover with `cacheTags="projects"` for instant navigation.',
+            'The list filters `archived_at` with `WhereNull` or `WhereNotNull` (from `?archived=`), limits non-admins with `WhereHas("members", …)`, eager-loads `.With("owner", "latest_task")` and counts `.WithCount("tasks", "open_tasks", "members")`. Routes bind `{project}` by `slug`. Project cards prefetch on hover with `cacheTags="projects"`.',
         page: '/projects',
         laravel: ['model.Query', 'WithCount', 'RouteKeyName()'],
         inertia: ['<Link prefetch cacheTags>', 'Partial reloads'],
@@ -498,7 +498,7 @@ export const topics: Topic[] = [
             {
                 path: 'handlers/projects/projects.go',
                 anchor: 'func Index(r *web.Request) *web.Response {',
-                note: 'Scopes active/archived projects with owner and task counts.',
+                note: 'Filters active or archived projects, with owner, latest task and counts.',
             },
         ],
     },
@@ -531,7 +531,7 @@ export const topics: Topic[] = [
         title: 'Typed project policies & 404 tenant hiding',
         area: 'Projects',
         summary:
-            'Every project action checks a typed `auth.Ability[models.User]` (`ViewProject`, `UpdateProject`, `ManageProject`, `ArchiveProject`). Non-members get `auth.DenyAsNotFound()` (404) so unauthorized users cannot probe whether a slug exists.',
+            'Every project action checks a typed `auth.Ability[models.User]`: `ViewProject` (members), `UpdateProject` (owners and editors) and `ManageProject` (the owner). Each is a function that returns a closure. Non-members get `auth.DenyAsNotFound()` (404), so nobody can probe whether a slug exists; viewers get `auth.Deny(...)` (403).',
         page: '/projects',
         laravel: ['auth.Authorize', 'auth.Ability[User]', 'auth.DenyAsNotFound()'],
         inertia: ['can flags'],
@@ -664,10 +664,10 @@ export const topics: Topic[] = [
         title: 'Live project activity timeline',
         area: 'Projects',
         summary:
-            'Project activity is deferred (`"activity"`) and live-bound to `TaskChanged` and `ProjectChanged` events on `projects.{id}`, so every edit in the workspace streams into the sidebar timeline automatically.',
+            'Project activity is an `inertia.Optional` prop: it isn’t sent with the page at all. The client’s `<WhenVisible data="activity">` asks for it once the timeline scrolls into view, and `.LiveOn(…, events.TaskChanged{}, events.ProjectChanged{})` keeps it fresh afterwards.',
         page: '/projects',
-        laravel: ['inertia.Defer().LiveOn()', 'models.DescribeActivities'],
-        inertia: ['<Deferred>', 'Live props'],
+        laravel: ['inertia.Optional().LiveOn()', 'models.DescribeActivities'],
+        inertia: ['<WhenVisible>', 'Live props'],
         docs: [goDoc('Inertia', 'inertia')],
         refs: [
             {
@@ -724,7 +724,7 @@ export const topics: Topic[] = [
         title: 'Live throttled task list & table view',
         area: 'Projects',
         summary:
-            'Project tasks are an `inertia.Lazy` prop with `.LiveOn(projectChannel, events.TaskChanged{}, events.TaskDeleted{}).Throttle(time.Second)`, coalescing rapid teammate edits into at most one partial reload per second.',
+            'Project tasks are an `inertia.Lazy` prop with `.LiveOn(projectChannel, events.TaskChanged{}).Throttle(time.Second)`, coalescing rapid teammate edits into at most one partial reload per second.',
         page: '/projects',
         laravel: ['inertia.Lazy().LiveOn().Throttle()'],
         inertia: ['Live props', 'Optimistic checkboxes'],
@@ -769,7 +769,7 @@ export const topics: Topic[] = [
         title: 'Filtered, searchable & paginated task directory',
         area: 'Tasks',
         summary:
-            'Combines `r.Query[IndexFilters]()`, `search.Query[models.Task]`, `model.Query` filters, and `page.WithQueryString().OnEachSide(1)`. Creating a task uses `useHttp` to dynamically fetch the selected project’s assignable members.',
+            'Combines `r.Query[IndexFilters]()` (`q`, `status`, `priority`, `scope`), `model.Query` filters, `search.Query[models.Task]` for text search, and `page.WithQueryString().OnEachSide(1)`. Creating a task from a project uses `useHttp` to fetch that project’s assignable members.',
         page: '/tasks',
         laravel: ['r.Query[IndexFilters]', 'search.Query[models.Task]', 'WithQueryString'],
         inertia: ['useHttp()', 'Pagination', 'Client-side filter sync'],
@@ -781,10 +781,10 @@ export const topics: Topic[] = [
                 note: 'Switches seamlessly between search engine and SQL filter query.',
             },
             {
-                path: 'resources/js/components/tasks/NewTaskDialog.tsx',
-                anchor: 'export function NewTaskDialog(',
-                lines: 42,
-                note: 'Uses useHttp to fetch project members when the chosen project changes.',
+                path: 'resources/js/components/tasks/NewTaskInProjectDialog.tsx',
+                anchor: 'const people = useHttp',
+                lines: 20,
+                note: 'Uses useHttp to fetch the project’s members as JSON.',
             },
         ],
     },
@@ -818,9 +818,9 @@ export const topics: Topic[] = [
         title: 'Nested slice validation & checklist sync',
         area: 'Tasks',
         summary:
-            'Checklists submit an array of items validated with `rule.Each(&f.Items)` in the `"checklist"` error bag and replace items atomically inside `db.Transaction`. Progress updates optimistically as you tick boxes.',
+            'Checklists submit an array of items in the `"checklist"` error bag. Each item is a `ChecklistItemForm` with its own `Rules` method, and the framework checks every element with it (errors come back as `items.0.title`). Items are replaced atomically inside `db.Transaction`, and progress updates optimistically as you tick boxes.',
         page: '/tasks',
-        laravel: ['rule.Each', 'r.ValidateIn("checklist")', 'db.Transaction'],
+        laravel: ['nested Rules()', 'r.ValidateIn("checklist")', 'db.Transaction'],
         inertia: ['Optimistic checklist toggles', 'Error bags'],
         docs: [goDoc('Validation', 'validation')],
         refs: [
@@ -828,7 +828,7 @@ export const topics: Topic[] = [
                 path: 'handlers/taskchecklists/taskchecklists.go',
                 anchor: 'type UpdateChecklistForm struct {',
                 lines: 24,
-                note: 'Validates nested checklist structs with rule.Each.',
+                note: 'The item struct has its own Rules, applied to every element.',
             },
             {
                 path: 'actions/tasks.go',
@@ -842,9 +842,15 @@ export const topics: Topic[] = [
         title: 'Live comments, merge-prepend & idempotent likes',
         area: 'Tasks',
         summary:
-            'Comments load newest-window-first with `inertia.Merge(...).Prepend()` when loading older history, refresh live on `CommentPosted` / `CommentDeleted`, and support race-free likes using `model.FirstOrCreate` + `LockForUpdate` + `Increment`.',
+            'Comments are a lazy prop built with `.Merge().MatchOn("id")`, so loading older history merges into the list; when the request asks for older comments, `.Prepend()` puts them first. They refresh live on `CommentPosted` / `CommentDeleted`, and likes are race-free with `model.FirstOrCreate` + `LockForUpdate` + `Increment`.',
         page: '/tasks',
-        laravel: ['inertia.Merge().Prepend()', 'model.FirstOrCreate', 'LockForUpdate', 'Increment'],
+        laravel: [
+            'inertia.Lazy().Merge().MatchOn()',
+            '.Prepend()',
+            'model.FirstOrCreate',
+            'LockForUpdate',
+            'Increment',
+        ],
         inertia: ['Merge props', 'Live props', 'Optimistic likes'],
         docs: [goDoc('Inertia', 'inertia'), goDoc('Database', 'database')],
         refs: [
@@ -865,7 +871,7 @@ export const topics: Topic[] = [
         title: 'Complete/reopen sub-resource & webhooks',
         area: 'Tasks',
         summary:
-            '`POST / DELETE /tasks/{task}/completion` flips completion state, dispatches `events.TaskCompleted`, and queues `DeliverWebhook` (rate-limited per project with HMAC-SHA256 signatures and a `Failed` hook).',
+            '`POST / DELETE /tasks/{task}/completion` flips completion through `actions.CompleteTask`, which dispatches `events.TaskCompleted`. A queued listener then dispatches `DeliverWebhook` when the project has a webhook URL: HMAC-SHA256 signed, rate-limited per project by job middleware, retried with backoff, with a `Failed` hook.',
         page: '/tasks',
         laravel: ['Sub-resource handler', 'events.TaskCompleted', 'jobs.DeliverWebhook'],
         inertia: ['Optimistic toggle', 'Flash toast'],
@@ -889,7 +895,7 @@ export const topics: Topic[] = [
         title: 'Durable multi-step review workflow',
         area: 'Tasks',
         summary:
-            'Moving a task to `in_review` starts `workflows.ReviewTask`: it runs automated checks in parallel (`run.Go`), waits on durable tokens (`run.Inbox`) for up to 3 days across restarts, generates signed email approval links (`workflow.ResumeURL`), and requires conditional notes (`rule.When`) when requesting changes.',
+            'Moving a task to Review (status `review`) starts `workflows.ReviewTask`: it runs automated checks in parallel (`run.Go`), waits on durable tokens (`run.Inbox`) for up to 3 days across restarts, generates signed email approval links (`workflow.ResumeURL`), and requires conditional notes (`rule.When`) when requesting changes.',
         page: '/tasks',
         laravel: ['workflow.StartOnce', 'run.Go', 'run.Inbox', 'workflow.ResumeURL', 'rule.When'],
         inertia: ['Live review state', 'Error bags'],
@@ -917,7 +923,7 @@ export const topics: Topic[] = [
         page: '/tasks',
         laravel: ['rules.AttachmentFile', 'services.FileScanner', 'storage.From'],
         inertia: ['useForm progress', 'Multipart upload', 'Error bags'],
-        docs: [goDoc('Storage', 'storage'), goDoc('Validation', 'validation')],
+        docs: [goDoc('Filesystem', 'filesystem'), goDoc('Validation', 'validation')],
         refs: [
             {
                 path: 'rules/attachment_file.go',
@@ -1035,7 +1041,7 @@ export const topics: Topic[] = [
         title: 'Overdue & stale task alerts (UNION ALL)',
         area: 'Reports',
         summary:
-            'Combines overdue tasks and 7-day-stale in-progress tasks into one prioritized alert list using `UNION ALL` with a mutually exclusive predicate.',
+            'Combines overdue tasks and 7-day-stale in-progress tasks into one alert list (up to 8) using `UNION ALL`. The second branch excludes overdue tasks, so the two never overlap.',
         page: '/reports',
         laravel: ['db.Select[AttentionItem]', 'UNION ALL'],
         inertia: ['<Deferred>', 'Alert list'],
@@ -1167,9 +1173,9 @@ export const topics: Topic[] = [
         title: 'Password rotation, other sessions & account deletion',
         area: 'Profile & admin',
         summary:
-            'Changing your password requires `rule.CurrentPassword`, signing out other devices uses `auth.LogoutOtherDevices`, and deleting your account confirms your password before removing your user row.',
+            'Changing your password validates the old one with the `auth.CurrentPassword` rule, then `auth.UpdatePassword` hashes and saves the new one and destroys every other session. Signing out other devices confirms your password the same way and calls `auth.UpdatePassword` with it again, which logs out every other browser. Deleting your account also confirms your password first.',
         page: '/profile',
-        laravel: ['rule.CurrentPassword', 'auth.LogoutOtherDevices'],
+        laravel: ['auth.CurrentPassword', 'auth.UpdatePassword'],
         inertia: ['<Form errorBag>', 'ConfirmDialog'],
         docs: [goDoc('Authentication', 'authentication')],
         refs: [
@@ -1269,8 +1275,8 @@ export const topics: Topic[] = [
         title: 'Feature tests with subsystem fakes',
         area: 'Backend deep dive',
         summary:
-            'Every feature is verified with real HTTP requests through `tests.New(t)` and framework fakes (`queuetest`, `mailtest`, `workflowtest`, `httptest`), asserting Inertia component names, props, validation bags, and database state.',
-        laravel: ['webtest.Client', 'AssertInertia', 'AssertInvalidIn', 'workflowtest'],
+            'Every feature is verified with real HTTP requests through `tests.New(t)` (a `*laraveltest.Client`) and framework fakes (`mailtest`, `notificationtest`, `workflowtest`, `httpclienttest`), asserting Inertia component names, props, validation bags, and database state.',
+        laravel: ['laraveltest.Client', 'AssertInertia', 'AssertInvalidIn', 'workflowtest'],
         inertia: ['Inertia test assertions'],
         docs: [goDoc('Testing', 'testing')],
         refs: [
@@ -1294,7 +1300,7 @@ export const topics: Topic[] = [
         area: 'Backend deep dive',
         summary:
             'Saving or deleting a model fires typed events (`model.Created[T]`, `model.Updated[T]`, `model.Deleted[T]`). Synchronous listeners record activity and broadcast changes; queued listeners deliver notifications and webhooks off the request path.',
-        laravel: ['model.Created / Updated / Deleted', 'event.Listen', 'event.Queue'],
+        laravel: ['model.Created / Updated / Deleted', 'laravel.Listen', 'laravel.ListenQueued'],
         inertia: ['Live prop reloads'],
         docs: [goDoc('Events', 'events')],
         refs: [
@@ -1371,8 +1377,8 @@ export const topics: Topic[] = [
         title: 'Scheduled tasks & named jobs',
         area: 'Backend deep dive',
         summary:
-            '`commands/schedule.go` registers recurring background work—daily project snapshots, morning due-soon reminders, and weekly stale-task checks—with explicit `.Name(...)` identifiers and `WithoutOverlapping`.',
-        laravel: ['schedule.Schedule', 'DailyAt', 'WithoutOverlapping'],
+            '`commands/schedule.go` registers recurring work: due-soon reminders at 08:00 and project snapshots at 23:55 (named jobs, `OnOneRunner()`), the hourly `tasks:overdue --quiet` command with `WithoutOverlapping()`, workflow recovery every five minutes, and nightly pruning.',
+        laravel: ['schedule.Schedule', 'DailyAt', 'OnOneRunner', 'WithoutOverlapping'],
         inertia: [],
         docs: [goDoc('Scheduling', 'scheduling')],
         refs: [
@@ -1431,7 +1437,7 @@ export const topics: Topic[] = [
             'Report queries wrap execution in `tracing.Start(ctx, …)` spans, and `middleware.ServerTiming` emits a standard `Server-Timing: app;dur=…` HTTP header visible right in browser DevTools.',
         laravel: ['tracing.Start', 'middleware.ServerTiming'],
         inertia: [],
-        docs: [goDoc('Observability', 'observability')],
+        docs: [goDoc('Tracing', 'tracing')],
         refs: [
             {
                 path: 'middleware/middleware.go',
@@ -1566,7 +1572,7 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Validation & Input',
         feature: 'Typed request validation & transforms',
         side: 'Laravel',
-        how: '`r.Validate[T]` with `validation.For`, pointer-to-field rules, `transform:"lowercase"`, `rule.Unique`, `rule.Exists`, `rule.TodayOrAfter`, `rule.When`.',
+        how: '`r.Validate[T]` with `validation.For`, pointer-to-field rules, `transform:"lowercase"`, `model.Unique[T]()`, `model.Exists[T]()`, `rule.TodayOrAfter`, `rule.When`.',
         topics: ['auth.register', 'projects.new-task', 'tasks.review'],
     },
     {
@@ -1594,14 +1600,14 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Validation & Input',
         feature: 'Nested slices & custom rules',
         side: 'Laravel',
-        how: '`rule.Each` validates task checklists; custom `rules.AttachmentFile` sniffs real upload bytes.',
+        how: 'Checklist items are structs with their own `Rules`, checked for every element; custom `rules.AttachmentFile` sniffs real upload bytes.',
         topics: ['tasks.checklist', 'tasks.attachments'],
     },
     {
         category: 'Auth & Security',
         feature: 'Session guard, resets & email verification',
         side: 'Laravel',
-        how: 'Full register, login, forgot/reset password, signed email verification, and logout-other-devices.',
+        how: 'Full register, login, forgot/reset password, signed email verification, and signing out other devices via `auth.UpdatePassword`.',
         topics: ['auth.login', 'auth.register', 'auth.password', 'auth.verify', 'profile.security'],
     },
     {
@@ -1706,7 +1712,7 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Queues & Workflows',
         feature: 'Scheduler & interactive console commands',
         side: 'Laravel',
-        how: 'Named daily/weekly scheduled jobs plus `tasks:overdue`, `users:promote`, and `api-tokens:issue` commands.',
+        how: 'Named daily jobs and hourly commands, plus `tasks:overdue`, `users:promote`, and `api-tokens:issue` commands.',
         topics: ['bg.schedule', 'bg.commands'],
     },
     {
@@ -1734,7 +1740,7 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Platform & Testing',
         feature: 'HTTP feature tests & subsystem fakes',
         side: 'Laravel',
-        how: '`webtest.Client`, `AssertInertia`, `AssertInvalidIn`, and `workflowtest` covering end-to-end app behavior.',
+        how: '`laraveltest.Client` (via `tests.New(t)`), `AssertInertia`, `AssertInvalidIn`, plus `mailtest`, `notificationtest`, `workflowtest` and `httpclienttest` fakes.',
         topics: ['data.tests'],
     },
 
@@ -1757,8 +1763,8 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Pages & Props',
         feature: '<WhenVisible> & Once props',
         side: 'Inertia',
-        how: 'Dashboard workflow tips stay unloaded until scrolled into view and cache once loaded.',
-        topics: ['dashboard.tips'],
+        how: 'Project activity loads only when its timeline scrolls into view (`inertia.Optional` + `<WhenVisible>`); dashboard tips are a Once prop the client keeps for 24 hours.',
+        topics: ['projects.activity', 'dashboard.tips'],
     },
     {
         category: 'Pages & Props',
@@ -1771,7 +1777,7 @@ export const featureMatrix: FeatureRow[] = [
         category: 'Pages & Props',
         feature: 'Polling (usePoll)',
         side: 'Inertia',
-        how: 'Workspace queue pulse refreshes every 10s with pause/resume control and automatic background-tab throttling.',
+        how: 'The dashboard’s queue pulse refreshes every 5 seconds with `usePoll(5000, { only: ["pulse"] })`, which slows down in background tabs.',
         topics: ['dashboard.pulse'],
     },
     {

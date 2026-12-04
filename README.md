@@ -2,7 +2,7 @@
 
 Shipyard is a real-time team task tracker built with **Laravel for Go (`go.laravel.com@v0.1.0`)**, **Inertia v3**, **React 19**, **Tailwind CSS v4**, and **shadcn/ui on Base UI (`@base-ui/react`)**.
 
-Turn on **Learning Mode** in the sidebar to inspect which framework features each part of the UI uses and read the live Go source code with exact file and line numbers. Visit `/learn` for the verified feature matrix, `/compare` for Laravel PHP vs Laravel for Go, and `/language` for a Go primer tailored to Laravel developers. See [`PLAN.md`](PLAN.md) for what was built and what was intentionally left out.
+Turn on **Learning Mode** in the sidebar to inspect which framework features each part of the UI uses and read the live Go source code with exact file and line numbers. Visit `/learn` for the verified feature matrix, `/compare` for Laravel PHP vs Laravel for Go, `/language` for a 27-lesson Go course, and `/tours` for guided reading of real features. See [`PLAN.md`](PLAN.md) for what was built and what was intentionally left out.
 
 ## Try it with Docker (no Go or Node needed)
 
@@ -69,6 +69,18 @@ That starts five local processes together:
 - **Exports & streams:** Click **Export CSV** on a project to watch the `WriteExport -> EmailExport` job chain stream progress over Server-Sent Events (`web.StreamEvents`), or click **JSON** to stream tasks directly from a database cursor (`web.JSONStream`).
 - **Debug mail previews:** Visit `/mail-preview/welcome` and `/mail-preview/due-soon` while signed in (`APP_DEBUG=true`).
 - **Bearer token API:** Generate a personal `shp_` token in `/profile` (or run `go run . api-tokens:issue test@example.com`) and call `/api/me`, `/api/tasks`, or `POST /api/tasks/{task}/completion`.
+
+## Learning Go
+
+Open `/language` and work through the lessons. Each has an exercise in `learn/<lesson>/exercise.go`, with a failing test for you to fix:
+
+```sh
+go test -C learn ./slices                # Check one exercise
+go test -C learn -race ./mutexes         # Concurrency lessons: also look for races
+go test -C learn -tags=solution ./...    # Check every provided solution
+```
+
+`learn/` is its own Go module, so unfinished exercises never affect `go test ./...` in the app.
 
 ## Useful commands
 

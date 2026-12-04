@@ -33,7 +33,12 @@ export function TaskMenu({
 
     return (
         <>
-            <DropdownMenu>
+            <DropdownMenu
+                onOpenChange={(open) => {
+                    // "Open" is the first item, so fetch the task while the menu is up.
+                    if (open) router.prefetch(`/tasks/${task.id}`, {}, { cacheFor: '30s' });
+                }}
+            >
                 <DropdownMenuTrigger
                     render={
                         <Button

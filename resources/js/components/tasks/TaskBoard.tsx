@@ -81,6 +81,7 @@ export function TaskBoard({
                         {cards.map((task) => (
                             <Card
                                 key={task.id}
+                                data-task-id={task.id}
                                 draggable={editable(task)}
                                 onDragStart={(event) => {
                                     event.dataTransfer.setData('text/plain', String(task.id));

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/config"
+	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -25,6 +26,24 @@ func EnsureAdmin(r *web.Request, next web.Next) *web.Response {
 	if user == nil || !user.IsAdmin {
 		return web.Abort(http.StatusNotFound)
 	}
+
+	return next(r)
+}
+
+// RootTheme hands the signed-in user's theme to the root view, so the first
+// HTML already has the right colours on a browser that has never stored them.
+func RootTheme(r *web.Request, next web.Next) *web.Response {
+	if user := models.CurrentUser(r); user != nil {
+		inertia.ViewData(r, "theme", user.Preferences.V.Theme)
+	}
+
+	return next(r)
+}
+
+// WithoutSSR leaves signed-in, chart-heavy pages to the browser: nobody indexes
+// them, so rendering them in Node first only adds work.
+func WithoutSSR(r *web.Request, next web.Next) *web.Response {
+	inertia.WithoutSSR(r)
 
 	return next(r)
 }

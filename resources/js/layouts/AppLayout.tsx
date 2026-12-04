@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     BarChart3,
     Bell,
@@ -10,13 +10,14 @@ import {
     ListTodo,
     LogOut,
     Megaphone,
+    Route,
     Search,
     Settings,
     Shield,
     ToggleRight,
     Users,
 } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useEffectEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Avatar } from '@/components/Avatar';
@@ -29,18 +30,28 @@ import { LearningProvider, useLearning } from '@/learn/LearningContext';
 import { colorDot } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-export default function AppLayout({ children, project }: { children: ReactNode; project?: string }) {
+export default function AppLayout({
+    children,
+    project,
+    wide = false,
+}: {
+    children: ReactNode;
+    project?: string;
+    wide?: boolean;
+}) {
     return (
         <LearningProvider>
             <Head>
                 <meta head-key="theme-color" name="theme-color" content="#7c3aed" />
             </Head>
-            <Shell project={project}>{children}</Shell>
+            <Shell project={project} wide={wide}>
+                {children}
+            </Shell>
         </LearningProvider>
     );
 }
 
-function Shell({ children, project: current }: { children: ReactNode; project?: string }) {
+function Shell({ children, project: current, wide }: { children: ReactNode; project?: string; wide: boolean }) {
     const { props } = usePage();
     const { auth, features, recent_projects, unread } = props;
     const user = auth.user;
@@ -58,7 +69,7 @@ function Shell({ children, project: current }: { children: ReactNode; project?: 
                 </Explain>
             )}
 
-            <div className="mx-auto flex max-w-[1400px] gap-6 px-4 py-4 lg:px-6">
+            <div className={cn('mx-auto flex gap-6 px-4 py-4 lg:px-6', !wide && 'max-w-[1400px]')}>
                 <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-60 shrink-0 flex-col gap-6 lg:flex">
                     <Link href={user ? '/dashboard' : '/'} className="flex items-center gap-2 px-2 pt-1">
                         <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-500 text-sm font-bold text-white shadow">
@@ -100,11 +111,17 @@ function Shell({ children, project: current }: { children: ReactNode; project?: 
                                     </NavLink>
                                 </>
                             )}
+                            <p className="mt-4 px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                Learn
+                            </p>
                             <NavLink href="/learn" icon={GraduationCap}>
                                 Learning hub
                             </NavLink>
                             <NavLink href="/language" icon={Languages}>
-                                Go basics
+                                Go course
+                            </NavLink>
+                            <NavLink href="/tours" icon={Route}>
+                                Code tours
                             </NavLink>
                             <NavLink href="/compare" icon={GitCompareArrows}>
                                 PHP vs Go
@@ -207,7 +224,7 @@ function NavLink({
         <PageLink
             href={href}
             className={cn(
-                'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 transition hover:bg-accent hover:text-foreground dark:text-zinc-400',
+                'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 transition hover:bg-accent hover:text-foreground data-loading:animate-pulse data-loading:cursor-progress dark:text-zinc-400',
                 active &&
                     'bg-white font-medium text-foreground shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800',
             )}
@@ -234,6 +251,21 @@ function UnreadBadge({ count }: { count?: number }) {
 function LearningToggle() {
     const { enabled, toggle } = useLearning();
 
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            if (event.key.toLowerCase() !== 'l') return;
+            const target = event.target as HTMLElement | null;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+                return;
+            }
+            event.preventDefault();
+            toggle();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [toggle]);
+
     return (
         <Explain id="layout.learning">
             <label
@@ -244,9 +276,14 @@ function LearningToggle() {
                         : 'bg-card hover:bg-accent',
                 )}
             >
-                <GraduationCap className="size-4" />
-                <span className="flex-1">
-                    <span className="block font-medium">Learning mode</span>
+                <GraduationCap className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 font-medium">
+                        Learning mode
+                        <kbd className="rounded border bg-background/70 px-1 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+                            Alt+L
+                        </kbd>
+                    </span>
                     <span className="block text-xs opacity-70">
                         {enabled ? 'Showing how each part is built' : 'Off'}
                     </span>
@@ -258,7 +295,8 @@ function LearningToggle() {
 }
 
 function MobileNav() {
-    const { auth, unread } = usePage().props;
+    const { url, props } = usePage();
+    const { auth, unread } = props;
     const { enabled, toggle } = useLearning();
     const links = auth.user
         ? [
@@ -269,25 +307,38 @@ function MobileNav() {
               ['/reports', 'Reports'],
               ['/search', 'Search'],
               ['/learn', 'Learn'],
-              ['/language', 'Go basics'],
+              ['/language', 'Go course'],
+              ['/tours', 'Tours'],
               ['/compare', 'PHP vs Go'],
               ['/profile', 'Profile'],
           ]
         : [
               ['/login', 'Log in'],
               ['/learn', 'Learn'],
-              ['/language', 'Go basics'],
+              ['/language', 'Go course'],
+              ['/tours', 'Tours'],
               ['/compare', 'PHP vs Go'],
           ];
 
     return (
         <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
             <span className="mr-1 font-semibold">⚓</span>
-            {links.map(([href, label]) => (
-                <PageLink key={href} href={href} className="shrink-0 rounded-md border bg-card px-2.5 py-1 text-sm">
-                    {label}
-                </PageLink>
-            ))}
+            {links.map(([href, label]) => {
+                const active = url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`);
+                return (
+                    <PageLink
+                        key={href}
+                        href={href}
+                        className={cn(
+                            'shrink-0 rounded-md border bg-card px-2.5 py-1 text-sm transition-colors',
+                            active &&
+                                'border-violet-300 bg-violet-50 font-medium text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100',
+                        )}
+                    >
+                        {label}
+                    </PageLink>
+                );
+            })}
             <Button variant={enabled ? 'secondary' : 'outline'} size="sm" onClick={toggle}>
                 🎓 {enabled ? 'On' : 'Off'}
             </Button>
@@ -296,18 +347,23 @@ function MobileNav() {
 }
 
 function FlashToasts({ status }: { status: string | null }) {
-    const { flash } = usePage();
     const { enabled, open } = useLearning();
+    const show = useEffectEvent((message: string) =>
+        toast(message, { action: enabled ? { label: 'How?', onClick: () => open('layout.flash') } : undefined }),
+    );
+
+    // The flash event fires once per response, so the same message saved twice shows twice.
+    useEffect(
+        () =>
+            router.on('flash', ({ detail: { flash } }) => {
+                if (typeof flash.toast === 'string') show(flash.toast);
+            }),
+        [],
+    );
 
     useEffect(() => {
-        const message = typeof flash?.toast === 'string' ? flash.toast : status;
-        if (!message) return;
-        toast(message, {
-            id: message,
-            action: enabled ? { label: 'How?', onClick: () => open('layout.flash') } : undefined,
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [flash, status]);
+        if (status) toast(status, { id: status });
+    }, [status]);
 
     return null;
 }

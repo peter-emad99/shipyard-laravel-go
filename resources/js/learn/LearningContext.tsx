@@ -65,7 +65,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return (
         <LearningContext.Provider value={value}>
             {children}
-            <CodeDrawer topicId={topicId} onClose={() => setTopicId(null)} />
+            <CodeDrawer topicId={topicId} onSelect={setTopicId} onClose={() => setTopicId(null)} />
         </LearningContext.Provider>
     );
 }

@@ -1,6 +1,6 @@
 import { Deferred, Form, Link, router, useForm, useProp, WhenMounted } from '@inertiajs/react';
 import { useEchoPresence } from '@laravel/echo-react';
-import { CheckCircle2, Copy, Download, Paperclip, RotateCcw, ThumbsUp, Trash2 } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Link2, Paperclip, RotateCcw, ThumbsUp, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -350,7 +350,7 @@ function Comments({
                     <li className="text-sm text-muted-foreground">No comments yet. Start the conversation.</li>
                 )}
                 {comments.map((comment) => (
-                    <li key={comment.id} className="flex gap-3">
+                    <li key={comment.id} id={`comment-${comment.id}`} className="flex scroll-mt-20 gap-3">
                         <Avatar user={comment.user} />
                         <div className="min-w-0 flex-1 rounded-lg bg-muted/50 px-3 py-2">
                             <p className="text-xs">
@@ -359,6 +359,7 @@ function Comments({
                             </p>
                             <p className="text-sm whitespace-pre-wrap">{comment.body}</p>
                         </div>
+                        {comment.id > 0 && <CopyCommentLink taskId={task.id} comment={comment} />}
                         {comment.id > 0 && <LikeButton commentId={comment.id} />}
                         {comment.user.id === me?.id && comment.id > 0 && (
                             <Button
@@ -400,6 +401,25 @@ function Comments({
 
             <CommentForm task={task} me={me} onType={() => notify.current?.()} />
         </div>
+    );
+}
+
+// `#comment-12` scrolls to the comment; the `:~:text=` part asks the browser to highlight
+// its first words. Browsers read text fragments from the first HTML, so that half needs SSR.
+function CopyCommentLink({ taskId, comment }: { taskId: number; comment: CommentEntry }) {
+    const copy = () => {
+        const words = comment.body.trim().split(/\s+/).slice(0, 6).join(' ');
+        const url = `${window.location.origin}/tasks/${taskId}#comment-${comment.id}:~:text=${encodeURIComponent(words)}`;
+        navigator.clipboard.writeText(url).then(
+            () => toast.success('Link copied.'),
+            () => toast.error('Couldn’t copy the link.'),
+        );
+    };
+
+    return (
+        <Button variant="ghost" size="icon-xs" aria-label="Copy link to comment" onClick={copy}>
+            <Link2 />
+        </Button>
     );
 }
 

@@ -78,6 +78,7 @@ func Show(r *web.Request) *web.Response {
 
 	head.Merge(r, head.Head{Title: "Dashboard"})
 
+	zone := viewerZone(r)
 	props := inertia.Props{
 		"stats": stats,
 		"due_soon": inertia.Lazy(func(ctx context.Context) ([]models.Task, error) {
@@ -95,7 +96,7 @@ func Show(r *web.Request) *web.Response {
 		}, "feed"),
 		"pulse": inertia.Lazy(func(ctx context.Context) (Pulse, error) {
 			pulse := Pulse{
-				ServerTime: date.Now(ctx).UTC().Format("15:04:05 UTC"),
+				ServerTime: date.Now(ctx).In(zone).Format("15:04:05 MST"),
 			}
 			conn := config.From(ctx).Queue.Default
 			if sizes, ok, err := queue.From(ctx).Sizes(ctx, conn, ""); err == nil && ok {
@@ -137,6 +138,22 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Dashboard", props)
+}
+
+// viewerZone reads the time zone that app.tsx's HTTP interceptor adds to every
+// Inertia request. A full page load doesn't go through that client, so it has
+// no header and the pulse starts in UTC until the first poll.
+func viewerZone(r *web.Request) *time.Location {
+	name := r.Header.Get("X-Timezone")
+	if name == "" || name == "Local" {
+		return time.UTC
+	}
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+
+	return zone
 }
 
 func computeStats(ctx context.Context, userID int64, isAdmin bool) (DashboardStats, error) {

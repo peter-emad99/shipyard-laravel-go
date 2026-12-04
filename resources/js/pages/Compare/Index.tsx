@@ -1,8 +1,9 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Code2, Search } from 'lucide-react';
+import { ArrowRight, Check, Code2, Copy, GraduationCap, Languages, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
+import { PageLink } from '@/components/PageLink';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +48,16 @@ export default function CompareIndex() {
             <PageHeader
                 title="Laravel PHP and Laravel for Go"
                 description="What’s the same, what’s different, and what’s missing. Compares Laravel 13 with go.laravel.com v0.1.0."
+                actions={
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" nativeButton={false} render={<PageLink href="/learn" />}>
+                            <GraduationCap /> Learning hub
+                        </Button>
+                        <Button variant="outline" nativeButton={false} render={<PageLink href="/language" />}>
+                            <Languages /> Go course
+                        </Button>
+                    </div>
+                }
             />
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -93,23 +104,68 @@ export default function CompareIndex() {
 
             <section className="grid gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-lg font-semibold">Feature by feature</h2>
-                    <div className="relative">
-                        <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-semibold">Feature by feature</h2>
+                        {(verdict !== null || query.trim() !== '') && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setVerdict(null);
+                                    setQuery('');
+                                }}
+                            >
+                                <X className="size-3.5" /> Clear filters
+                            </Button>
+                        )}
+                    </div>
+                    <div className="relative w-full sm:w-64">
+                        <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
                         <Input
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder="Filter features…"
                             aria-label="Filter features"
-                            className="w-56 bg-card pl-9"
+                            className="bg-card pr-8 pl-9"
                         />
+                        {query && (
+                            <button
+                                type="button"
+                                onClick={() => setQuery('')}
+                                aria-label="Clear feature filter"
+                                className="absolute top-2 right-2 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        )}
                     </div>
                 </div>
+
+                {areas.length > 1 && (
+                    <nav aria-label="Jump to area" className="flex flex-wrap gap-1.5">
+                        {areas.map(({ area, rows }) => (
+                            <Button
+                                key={area}
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2.5 text-xs"
+                                nativeButton={false}
+                                render={<a href={`#area-${area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} />}
+                            >
+                                {area} <span className="tabular-nums opacity-60">{rows.length}</span>
+                            </Button>
+                        ))}
+                    </nav>
+                )}
 
                 {areas.length === 0 && <p className="text-sm text-muted-foreground">No features match.</p>}
 
                 {areas.map(({ area, rows }) => (
-                    <div key={area} className="overflow-x-auto rounded-xl border bg-card shadow-sm">
+                    <div
+                        key={area}
+                        id={`area-${area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                        className="scroll-mt-20 overflow-x-auto rounded-xl border bg-card shadow-sm"
+                    >
                         <Table className="w-full min-w-[820px] table-fixed text-sm">
                             <colgroup>
                                 <col className="w-[20%]" />
@@ -150,8 +206,9 @@ export default function CompareIndex() {
                 ))}
 
                 <p className="text-xs text-muted-foreground">
-                    “Missing” means it isn’t bundled in `go.laravel.com@v0.1.0` yet—a standard Go package or small
-                    custom guard may still cover it cleanly.{' '}
+                    {renderInlineCode(
+                        '“Missing” means it isn’t bundled in `go.laravel.com@v0.1.0` yet—a standard Go package or small custom guard may still cover it cleanly.',
+                    )}{' '}
                     <Link href="/learn" className="inline-flex items-center gap-1 underline">
                         See what Shipyard uses <ArrowRight className="size-3" />
                     </Link>
@@ -183,9 +240,29 @@ function Cell({ text, href }: { text: string; href?: string }) {
 }
 
 function Code({ label, code, language }: { label: string; code: string; language: string }) {
+    const [copied, setCopied] = useState(false);
+
+    const copy = () => {
+        void navigator.clipboard?.writeText(code).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+        });
+    };
+
     return (
-        <div className="min-w-0 overflow-hidden rounded-lg bg-zinc-950 text-zinc-100">
-            <p className="border-b border-zinc-800 px-3 py-1.5 text-xs text-zinc-400">{label}</p>
+        <div className="min-w-0 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-100">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs text-zinc-400">
+                <span>{label}</span>
+                <button
+                    type="button"
+                    onClick={copy}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                    title={`Copy ${label} snippet`}
+                >
+                    {copied ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+            </div>
             <pre className="overflow-x-auto p-3 text-xs leading-relaxed">
                 <code>{highlight(code, language)}</code>
             </pre>

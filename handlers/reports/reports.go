@@ -11,28 +11,41 @@ import (
 	appreports "app/reports"
 )
 
+// Page lists the report's props with their types, so the compiler checks
+// them instead of a map of strings.
+type Page struct {
+	DailyThroughput *inertia.Prop `json:"daily_throughput"`
+	Trend           *inertia.Prop `json:"trend"`
+	Workload        *inertia.Prop `json:"workload"`
+	Leaderboard     *inertia.Prop `json:"leaderboard"`
+	NeedsAttention  *inertia.Prop `json:"needs_attention"`
+	LatestActivity  *inertia.Prop `json:"latest_activity"`
+}
+
+func (Page) Component() string { return "Reports/Index" }
+
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 
 	head.Merge(r, head.Head{Title: "Reports"})
 
-	return inertia.Render("Reports/Index", inertia.Props{
-		"daily_throughput": inertia.Defer(func(ctx context.Context) ([]appreports.ThroughputPoint, error) {
+	return inertia.RenderPage(Page{
+		DailyThroughput: inertia.Defer(func(ctx context.Context) ([]appreports.ThroughputPoint, error) {
 			return appreports.DailyThroughput(ctx, user)
 		}, "charts"),
-		"trend": inertia.Defer(func(ctx context.Context) ([]appreports.TrendPoint, error) {
+		Trend: inertia.Defer(func(ctx context.Context) ([]appreports.TrendPoint, error) {
 			return appreports.Trend(ctx, user)
 		}, "charts"),
-		"workload": inertia.Defer(func(ctx context.Context) ([]appreports.WorkloadPoint, error) {
+		Workload: inertia.Defer(func(ctx context.Context) ([]appreports.WorkloadPoint, error) {
 			return appreports.Workload(ctx, user)
 		}, "charts"),
-		"leaderboard": inertia.Defer(func(ctx context.Context) ([]appreports.LeaderboardEntry, error) {
+		Leaderboard: inertia.Defer(func(ctx context.Context) ([]appreports.LeaderboardEntry, error) {
 			return appreports.Leaderboard(ctx, user)
 		}, "lists"),
-		"needs_attention": inertia.Defer(func(ctx context.Context) ([]appreports.AttentionItem, error) {
+		NeedsAttention: inertia.Defer(func(ctx context.Context) ([]appreports.AttentionItem, error) {
 			return appreports.NeedsAttention(ctx, user)
 		}, "lists"),
-		"latest_activity": inertia.Defer(func(ctx context.Context) ([]appreports.LatestProjectActivity, error) {
+		LatestActivity: inertia.Defer(func(ctx context.Context) ([]appreports.LatestProjectActivity, error) {
 			return appreports.LatestActivity(ctx, user)
 		}, "lists"),
 	})

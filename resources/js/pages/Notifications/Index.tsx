@@ -47,10 +47,21 @@ export default function Index({ items }: { items: CursorPaginator<InboxItem> }) 
                             <InfiniteScroll
                                 data="items"
                                 buffer={200}
+                                manualAfter={3}
                                 className="divide-y"
                                 loading={() => (
                                     <p className="p-4 text-center text-xs text-muted-foreground">Loading more…</p>
                                 )}
+                                next={({ manualMode, hasMore, loading, fetch }) =>
+                                    manualMode &&
+                                    hasMore && (
+                                        <div className="p-3 text-center">
+                                            <Button variant="outline" size="sm" onClick={fetch} disabled={loading}>
+                                                {loading ? 'Loading…' : 'Load more'}
+                                            </Button>
+                                        </div>
+                                    )
+                                }
                             >
                                 {items.data.map((item) => (
                                     <article

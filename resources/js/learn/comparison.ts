@@ -90,8 +90,9 @@ $projects = Project::with('owner')
         go: `type Project struct {
     ID      int64           \`json:"id"\`
     OwnerID int64           \`json:"owner_id"\`
+    // … more columns
     Owner   *User           \`json:"owner,omitzero" model:"belongs_to,foreign_key=owner_id"\`
-    Members []ProjectMember \`json:"members,omitzero" model:"belongs_to_many,table=project_user"\`
+    Members []ProjectMember \`json:"members,omitzero" model:"belongs_to_many,table=project_user,…"\`
 }
 
 projects, err := model.Query[models.Project]().
@@ -155,18 +156,28 @@ if err := auth.Authorize(r, models.ViewProject(r, &project)); err != nil {
         note: '`go.laravel.com/workflow` runs parallel steps, sleeps for days without holding a goroutine, and resumes via signed email URLs.',
         php: `// In PHP, multi-day human approvals usually combine delayed jobs,
 // state columns, signed routes, and manual timeout checks.`,
-        go: `func (w OnboardUser) Handle(run *workflow.Run) error {
-    if err := run.Do("send welcome email", w.sendWelcome); err != nil {
+        go: `// workflows/onboard_user.go, with the step bodies shortened
+func (w OnboardUser) Handle(run *workflow.Run) error {
+    if err := run.Do("send welcome email", func(ctx context.Context) error {
+        /* … mail.To(user).Send(ctx, mails.Welcome{…}) */
+    }); err != nil {
         return err
     }
+
     if err := run.Sleep(48*time.Hour, workflow.Named("let them explore")); err != nil {
         return err
     }
-    created, err := run.Step("count created tasks", w.countTasks)
-    if err == nil && created == 0 {
-        return run.Do("send tips", w.sendTips)
+
+    created, err := run.Step("count created tasks", func(ctx context.Context) (int, error) {
+        return model.Query[models.Task]().WhereEq("creator_id", w.UserID).Count(ctx)
+    })
+    if err != nil {
+        return err
     }
-    return err
+    if created == 0 {
+        return run.Do("send tips", func(ctx context.Context) error { /* … */ })
+    }
+    return nil
 }`,
     },
 ];
@@ -432,7 +443,7 @@ export const comparison: ComparisonRow[] = [
         'Task scheduling',
         'same',
         '`Schedule::job(...)->dailyAt("02:00")->withoutOverlapping()`',
-        '`s.Job(...).Name(...).DailyAt("02:00").WithoutOverlapping()`',
+        '`s.Job(jobs.SnapshotProjects{}).Name("project-snapshots").DailyAt("23:55").OnOneRunner()`; commands add `.WithoutOverlapping()`',
         'scheduling',
         'scheduling',
     ),
@@ -461,14 +472,14 @@ export const comparison: ComparisonRow[] = [
         'Requires OpenTelemetry PHP extension & community SDK wiring',
         'Built-in `go.laravel.com/tracing` spans (`tracing.Start`)',
         undefined,
-        'observability',
+        'tracing',
     ),
     row(
         'Queues & Workflows',
         'HTTP feature testing & fakes',
         'same',
         '`$this->actingAs($user)->post(...)->assertInertia(...)` + `Queue::fake()`',
-        '`webtest.Client` (`client.ActingAs`, `AssertInertia`, `AssertInvalidIn`) + `queuetest`, `mailtest`, `workflowtest`',
+        '`tests.New(t)` returns a `*laraveltest.Client` (`client.ActingAs(&user)`, `AssertInertia`, `AssertInvalidIn`) + fakes such as `mailtest`, `notificationtest`, `workflowtest`',
         'http-tests',
         'testing',
     ),

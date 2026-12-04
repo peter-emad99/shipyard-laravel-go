@@ -34,7 +34,8 @@ export function NewTaskInProjectDialog({
     const me = usePage().props.auth.user;
     const [open, setOpen] = useState(false);
     const [slug, setSlug] = useState(projects[0].slug);
-    const form = useForm({ ...emptyTask, assignee_id: me ? String(me.id) : '' });
+    // Remembered in history, so a half-written task survives leaving the page and pressing Back.
+    const form = useForm('new-task', { ...emptyTask, assignee_id: me ? String(me.id) : '' });
 
     const people = useHttp<Record<string, never>, Assignable[]>({});
     const load = useEffectEvent((project: string) => {

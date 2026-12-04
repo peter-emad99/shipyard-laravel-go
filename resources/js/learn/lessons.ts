@@ -42,7 +42,7 @@ limit 5`,
         steps: [
             'The `daily` CTE groups completed tasks by calendar day (`substr(completed_at, 1, 10)`).',
             'The outer query runs a window function `sum(completed) over (order by day)` to compute a cumulative running total without collapsing rows.',
-            'SQL only returns days that had at least one completion, so `zeroFillThroughput` walks all 14 dates in Go and fills empty days with `0`.',
+            'SQL only returns days that had at least one completion, so `zeroFillThroughput` walks all 14 dates in Go, fills empty days with `0`, and recomputes the running total as it goes.',
         ],
         sql: `with daily as (
     select substr(completed_at, 1, 10) as day, count(*) as completed
@@ -88,9 +88,9 @@ order by days.day asc`,
     'reports.trend': {
         question: 'How has the backlog of open vs done tasks changed over the last 30 days?',
         steps: [
-            'Each night, the scheduled `SnapshotProjects` job upserts one row per project per day into `project_snapshots` (`db.Upsert`).',
+            'Every night at 23:55, the scheduled `SnapshotProjects` job upserts one row per project per day into `project_snapshots` with `db.Table("project_snapshots").Upsert(ctx, values, uniqueBy, update)`.',
             '`reports.Trend` sums `open_tasks` and `done_tasks` across your active projects, grouped by day.',
-            'Reading pre-aggregated daily snapshots is O(30 rows) regardless of how many thousands of tasks exist.',
+            'Reading pre-aggregated snapshots costs about 30 rows per project, however many tasks exist.',
         ],
         sql: `select substr(day, 1, 10) as day,
        sum(open_tasks) as open_tasks,
@@ -100,8 +100,8 @@ where project_id in ${MY_PROJECTS}
   and substr(day, 1, 10) >= ?
 group by substr(day, 1, 10)
 order by day asc`,
-        why: 'Reconstructing historical open/done counts from a live `tasks` table is impossible once statuses change. Storing daily snapshots with `INSERT ... ON CONFLICT DO UPDATE` makes historical trends fast and idempotent.',
-        tryIt: 'Run the nightly snapshot job twice in a row—because of `OnConflict("project_id", "day")`, it updates today’s row cleanly with zero duplicates.',
+        why: 'Rebuilding past open/done counts from the live `tasks` table is slow and lossy: deleted and reopened tasks change history. Storing daily snapshots with an upsert (`INSERT … ON CONFLICT (project_id, day) DO UPDATE`) makes trends fast, and running the job twice is harmless.',
+        tryIt: 'Run the snapshot job twice in a row. Because `project_id, day` is the unique key passed to `Upsert`, the second run updates today’s rows instead of adding duplicates.',
     },
     'reports.attention': {
         question: 'Which open tasks are overdue, and which have sat in progress for a week with no updates?',
@@ -141,66 +141,69 @@ left join latest l on l.project_id = p.id
 left join activities a on a.id = l.activity_id
 left join users u on u.id = a.user_id
 where p.id in ${MY_PROJECTS}
-order by l.activity_id desc limit 8`,
-        why: 'This solves the classic “latest row per group” problem in one query instead of an N+1 loop across projects. Auto-incrementing IDs let `max(id)` identify the newest row reliably.',
+order by coalesce(l.activity_id, 0) desc, p.name asc limit 8`,
+        why: 'This solves the classic “latest row per group” problem in one query instead of an N+1 loop across projects. It relies on ids only ever increasing, so `max(id)` is the newest row.',
         tryIt: 'Create a brand-new project with no tasks yet—because of `left join`, it still shows up with “No activity yet”.',
     },
     'dashboard.stats': {
-        question: 'How many active projects, open tasks, due-today tasks, and overdue tasks do I have?',
+        question: 'How many active projects do I have, and how many of my tasks are open, overdue, or done this week?',
         steps: [
-            '`cache.Flexible` serves a cached `DashboardStats` value for 2 minutes (and refreshes stale values in the background for up to 10 minutes).',
-            'On a cache miss, `computeStats` loads your active project IDs and counts open, due-today, overdue, and completed-this-week tasks scoped to those projects.',
-            'Whenever a task or project changes, listeners call `actions.ForgetDashboardStats` so the next visit stays fresh.',
+            '`cache.Flexible(r, key, time.Minute, 10*time.Minute, …)` returns the cached `DashboardStats`. For the first minute it is fresh; after that the stale value is still served while a background refresh runs, until it is 10 minutes old.',
+            'On a miss, `computeStats` runs four counts in parallel with `task.Run`. Each closure writes a different field of `stats`, so they never touch the same memory.',
+            'The task counts are about you: tasks assigned to you that are open, overdue, or completed in the last 7 days.',
+            'Creating, updating, archiving or deleting a project calls `actions.ForgetDashboardStats`. Task changes don’t, so task counts can lag by up to a minute.',
         ],
-        sql: `select count(*) from tasks where project_id in ${MY_PROJECTS} and completed_at is null;
-select count(*) from tasks where project_id in ${MY_PROJECTS} and completed_at is null and due_on = ?;
-select count(*) from tasks where project_id in ${MY_PROJECTS} and completed_at is null and due_on < ?;`,
-        why: 'Stale-while-revalidate caching (`cache.Flexible`) keeps the dashboard instant on every navigation while guaranteeing counts never drift for long.',
-        tryIt: 'Open two tabs, complete a task in one, and refresh the dashboard—the listener invalidates the cache key automatically.',
+        sql: `select count(*) from projects where archived_at is null and exists (/* you are a member */);
+select count(*) from tasks where assignee_id = ? and completed_at is null;
+select count(*) from tasks where assignee_id = ? and completed_at is null and due_on is not null and due_on < ?;
+select count(*) from tasks where assignee_id = ? and completed_at is not null and completed_at >= ?;`,
+        why: 'Stale-while-revalidate keeps the dashboard instant on every visit: nobody waits for the refresh, and the numbers are never more than a few minutes old.',
+        tryIt: 'Complete one of your tasks, then reload the dashboard: “done this week” may lag for up to a minute. Then archive a project and reload: the cache is forgotten and the counts update at once.',
     },
     'dashboard.insights': {
-        question: 'How are my workspace tasks distributed across the four workflow statuses and top projects?',
+        question: 'How are tasks in my projects spread across the four statuses, and which projects are busiest?',
         steps: [
-            'The handler checks `features.DashboardInsights.ActiveFor(r, user)` before even registering the deferred prop.',
-            'A grouped query counts tasks per `status` across active projects, then Go pads all four statuses (`todo`, `in_progress`, `in_review`, `done`) so every bar renders even at `0`.',
-            'A second query ranks the top 5 projects by open task count using `group by` and `limit 5`.',
+            'The handler checks `feature.For(user).Active(r, features.DashboardInsights)` before adding the deferred prop at all.',
+            'A grouped query counts tasks per `status` across your active projects. Go then builds all four statuses (`todo`, `in_progress`, `review`, `done`) from a map, so a status with no tasks still shows as `0`.',
+            'A model query ranks your three busiest projects with `.WithCount("open_tasks").OrderByCountDesc("open_tasks").Limit(3)`.',
         ],
-        sql: `select status, count(*) as total from tasks where project_id in ${MY_PROJECTS} group by status;
-select p.name, p.slug, count(t.id) as open_count
-from projects p left join tasks t on t.project_id = p.id and t.completed_at is null
-where p.id in ${MY_PROJECTS} group by p.id order by open_count desc limit 5;`,
-        why: 'Putting `insights` inside `inertia.Defer(..., "insights")` lets the dashboard paint immediately while the chart queries resolve in a parallel background request.',
-        tryIt: 'Toggle `dashboard_insights` off for your user in `/admin/features` and reload `/dashboard`—the entire panel and its deferred request disappear.',
+        sql: `select status, count(*) as count from tasks where project_id in ${MY_PROJECTS} group by status;
+select projects.*, (select count(*) from tasks where tasks.project_id = projects.id and completed_at is null) as open_tasks_count
+from projects where id in ${MY_PROJECTS} order by open_tasks_count desc, name asc limit 3;`,
+        why: '`inertia.Defer(…, "insights").Rescue()` lets the dashboard paint at once while the charts load in their own request, and a failing chart query doesn’t break the page.',
+        tryIt: 'Turn `dashboard_insights` off for your user in `/admin/features` and reload `/dashboard`: the panel and its deferred request disappear.',
     },
     'projects.index': {
-        question: 'Which projects can I see, who owns each one, and how many open/total tasks does it have?',
+        question: 'Which projects can I see, who owns each one, and how many open and total tasks does each have?',
         steps: [
-            'Active vs archived filtering uses reusable query scopes (`models.ActiveProjects` / `models.ArchivedProjects`).',
-            'Non-admins are filtered to projects where they appear in the `project_user` join table.',
-            '`.With("owner")`, `.WithCount("tasks")`, and `.WithCount("open_tasks")` eager-load the owner and compute counts in SQL with zero N+1 queries.',
+            '`r.Query[IndexFilters]()` reads `?search=` and `?archived=` into a typed struct.',
+            '`archived` chooses `WhereNotNull("archived_at")` or `WhereNull("archived_at")`. Non-admins are limited with `WhereHas("members", …)` to projects they belong to.',
+            '`.With("owner", "latest_task")` eager-loads relations in a second query, and `.WithCount("tasks", "open_tasks", "members")` adds the counts as subqueries, so there is no N+1.',
         ],
         sql: `select projects.*,
        (select count(*) from tasks where tasks.project_id = projects.id) as tasks_count,
-       (select count(*) from tasks where tasks.project_id = projects.id and completed_at is null) as open_tasks_count
+       (select count(*) from tasks where tasks.project_id = projects.id and completed_at is null) as open_tasks_count,
+       (select count(*) from project_user where project_user.project_id = projects.id) as members_count
 from projects
-where archived_at is null and id in (select project_id from project_user where user_id = ?)
-order by id desc`,
-        why: 'Laravel for Go has no lazy loading on models—relationships are never silently fetched inside a loop. Declaring `.With(...)` and `.WithCount(...)` makes every query explicit.',
-        tryIt: 'Switch between Active and Archived tabs and watch the `archived=1` query parameter trigger a partial reload of just the `projects` prop.',
+where exists (select 1 from users join project_user on … where project_user.project_id = projects.id and users.id = ?)
+  and archived_at is null
+order by updated_at desc, id desc`,
+        why: 'Laravel for Go has no lazy loading: a relationship is never fetched behind your back inside a loop. `.With(...)` and `.WithCount(...)` make every query visible in the code. (The SQL above is a sketch; the builder writes the exact text.)',
+        tryIt: 'Switch between the Active and Archived tabs and watch the `archived` query parameter change which projects come back.',
     },
     'tasks.index': {
-        question: 'How do filters, full-text search, sorting, and pagination compose on the Tasks page?',
+        question: 'How do filters, text search, sorting and pagination combine on the Tasks page?',
         steps: [
-            '`r.Query[IndexFilters]()` decodes `?q=&status=&priority=&project=&assigned=&page=` into a typed Go struct.',
-            'When `q` is non-empty, `search.Query[models.Task](filters.Q)` searches the task index and chains `.WhereIn("project_id", ids)` + `.With("project", "assignee")` + `.Paginate(r, 15)`.',
-            'Otherwise `model.Query[models.Task]()` applies each optional filter, orders incomplete tasks before completed ones (`completed_at`, `due_on`, `id desc`), and returns `page.WithQueryString().OnEachSide(1)`.',
+            '`r.Query[IndexFilters]()` decodes `?q=&status=&priority=&scope=` into a typed struct. `scope` defaults to `assigned` (or `created`, or everything you can see).',
+            '`model.Query[models.Task]()` applies the project, scope, status and priority filters, eager-loads `project`, `assignee` and `creator`, and orders open tasks first (`completed_at`, then `due_on`, then newest).',
+            'With a search term, the filtered query first plucks matching ids, then `search.Query[models.Task](term).WhereIn("id", ids)` ranks those by text. Either way the result is paginated 12 per page with `page.WithQueryString().OnEachSide(1)`.',
         ],
         sql: `select * from tasks
 where project_id in ${MY_PROJECTS}
-  and status = ? and priority = ?
-order by (completed_at is not null) asc, (due_on is null) asc, due_on asc, id desc
-limit 15 offset 0`,
-        why: 'Chaining `page.WithQueryString()` preserves active filters on every pagination link, while `useRemember` on the frontend keeps your table/filters snappy across visits.',
-        tryIt: 'Filter by Priority = Urgent and navigate to page 2—every pagination link carries `priority=urgent` automatically.',
+  and assignee_id = ? and status = ? and priority = ?
+order by completed_at asc, due_on asc, id desc
+limit 12 offset 0`,
+        why: '`page.WithQueryString()` keeps the active filters on every pagination link, so page 2 still means “urgent tasks assigned to me”.',
+        tryIt: 'Filter by Priority = Urgent and go to page 2: every pagination link carries `priority=urgent`.',
     },
 };

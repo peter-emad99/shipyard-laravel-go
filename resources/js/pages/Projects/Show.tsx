@@ -1,6 +1,16 @@
-import { Deferred, Form, Head, router, usePage, useProp, WhenMounted, WhenVisible } from '@inertiajs/react';
+import {
+    Deferred,
+    Form,
+    Head,
+    router,
+    setLayoutProps,
+    usePage,
+    useProp,
+    WhenMounted,
+    WhenVisible,
+} from '@inertiajs/react';
 import { Archive, ArchiveRestore, Columns3, List, Pencil, Plus, Search, Trash2, UserMinus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ActivityFeed, FeedSkeleton } from '@/components/ActivityFeed';
@@ -52,6 +62,9 @@ interface Props {
 export default function Show({ view, project, role, can, members, filters, tasks, activity }: Props) {
     const base = `/projects/${project.slug}`;
     const archived = project.archived_at !== null;
+
+    // Four board columns need the room the list doesn't; Inertia resets this on the next page.
+    setLayoutProps({ wide: view === 'board' });
 
     return (
         <>
@@ -249,6 +262,22 @@ function TeammateToasts({ projectId }: { projectId: number }) {
 
     useLiveEvent<ChangeEvent>(`projects.${projectId}`, 'TaskChanged', announce);
     useLiveEvent<ChangeEvent>(`projects.${projectId}`, 'ProjectChanged', announce);
+
+    // Before the live `tasks` prop reloads, light up the row a teammate changed.
+    useEffect(
+        () =>
+            router.on('live', ({ detail }) => {
+                const taskId = (detail.payload as Partial<ChangeEvent> | null)?.task_id;
+                if (!detail.props.includes('tasks') || !taskId) return;
+                document
+                    .querySelector(`[data-task-id="${taskId}"]`)
+                    ?.animate([{ backgroundColor: 'rgb(139 92 246 / 0.25)' }, { backgroundColor: 'transparent' }], {
+                        duration: 1500,
+                        easing: 'ease-out',
+                    });
+            }),
+        [],
+    );
 
     return null;
 }

@@ -61,6 +61,7 @@ func Options() laravel.Options {
 				ErrorPage:      "Error",
 				EncryptHistory: true,
 			})
+			m.Web.Append(web.MiddlewareFunc(appmw.RootTheme))
 		},
 		Errors: web.Errors{
 			Render:  renderError,
@@ -121,10 +122,12 @@ func share(r *web.Request) (inertia.Props, error) {
 	}
 
 	props := inertia.Props{
-		"name":     config.From(r).App.Name,
-		"status":   r.Session().Get("status"),
-		"auth":     authProp,
-		"features": featureProps,
+		"name":   config.From(r).App.Name,
+		"status": r.Session().Get("status"),
+		"auth":   authProp,
+		// A partial reload such as a poll still refreshes the flags, so a flag an
+		// admin turns off disappears without a full visit.
+		"features": inertia.Always(featureProps),
 	}
 
 	if user != nil {
@@ -146,6 +149,7 @@ func share(r *web.Request) (inertia.Props, error) {
 		props["unread"] = inertia.Lazy(func(ctx context.Context) (int, error) {
 			return models.UnreadInboxCount(ctx, userID)
 		}).LiveOn(userChannel, events.InboxUpdated{})
+		props["project_colors"] = inertia.Once(models.AllowedProjectColors)
 		props["recent_projects"] = inertia.Lazy(func(context.Context) ([]support.RecentProject, error) {
 			return support.RecentProjects(r), nil
 		})

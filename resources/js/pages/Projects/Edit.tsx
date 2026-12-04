@@ -1,5 +1,5 @@
-import { Link, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { type FormEvent, useEffect } from 'react';
 
 import { Field } from '@/components/Field';
 import { PageHeader, Panel } from '@/components/PageHeader';
@@ -19,6 +19,15 @@ export default function Edit({ project, has_secret }: { project: Project; has_se
         webhook_secret: '',
         wait_for_checks: project.wait_for_checks ?? false,
     });
+
+    useEffect(
+        () =>
+            router.on('before', ({ detail: { visit } }) => {
+                if (!form.isDirty || visit.method !== 'get' || visit.only.length > 0) return;
+                return window.confirm('Leave without saving your changes?');
+            }),
+        [form.isDirty],
+    );
 
     const save = (event: FormEvent) => {
         event.preventDefault();

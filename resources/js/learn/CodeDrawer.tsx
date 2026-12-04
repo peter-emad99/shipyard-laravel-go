@@ -1,16 +1,29 @@
 import { Link } from '@inertiajs/react';
-import { BookOpen, Check, Copy, ExternalLink, FileCode2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, Copy, ExternalLink, FileCode2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 import { highlight } from './highlight';
 import { type Lesson, lessons } from './lessons';
-import { topicById, type Topic } from './registry';
+import { topicById, topics, type Topic } from './registry';
+import { SymbolChips } from './course/SymbolChips';
 import { type CodeRef, extractSnippet, languageOf, loadSource, type Snippet } from './source';
 
-export function CodeDrawer({ topicId, onClose }: { topicId: string | null; onClose: () => void }) {
+export function CodeDrawer({
+    topicId,
+    onSelect,
+    onClose,
+}: {
+    topicId: string | null;
+    onSelect?: (topicId: string) => void;
+    onClose: () => void;
+}) {
     const topic = topicId ? topicById.get(topicId) : undefined;
+    const index = topic ? topics.indexOf(topic) : -1;
+    const previous = index > 0 ? topics[index - 1] : undefined;
+    const next = index >= 0 && index < topics.length - 1 ? topics[index + 1] : undefined;
 
     return (
         <Sheet open={topic !== undefined} onOpenChange={(open) => !open && onClose()}>
@@ -18,10 +31,24 @@ export function CodeDrawer({ topicId, onClose }: { topicId: string | null; onClo
                 {topic && (
                     <>
                         <SheetHeader className="border-b px-6 py-4">
-                            <SheetDescription className="text-xs font-medium tracking-wide text-violet-600 uppercase dark:text-violet-300">
-                                How it's built · {topic.area}
-                            </SheetDescription>
-                            <SheetTitle className="text-lg">{topic.title}</SheetTitle>
+                            <div className="flex items-start justify-between gap-3 pr-8">
+                                <div>
+                                    <SheetDescription className="text-xs font-medium tracking-wide text-violet-600 uppercase dark:text-violet-300">
+                                        How it's built · {topic.area}
+                                    </SheetDescription>
+                                    <SheetTitle className="mt-0.5 text-lg">{topic.title}</SheetTitle>
+                                </div>
+                                {topic.page && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        nativeButton={false}
+                                        render={<Link href={topic.page} onClick={onClose} />}
+                                    >
+                                        See it live <ArrowRight />
+                                    </Button>
+                                )}
+                            </div>
                         </SheetHeader>
                         <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 py-5">
                             <TopicSummary topic={topic} />
@@ -32,10 +59,42 @@ export function CodeDrawer({ topicId, onClose }: { topicId: string | null; onClo
                             <p className="text-xs text-muted-foreground">
                                 Snippets are read from the running app's real source files.{' '}
                                 <Link href="/learn" className="underline" onClick={onClose}>
-                                    See every feature in the Learning hub →
+                                    Learning hub
+                                </Link>{' '}
+                                ·{' '}
+                                <Link href="/language?tab=syntax" className="underline" onClick={onClose}>
+                                    Decode Go syntax →
                                 </Link>
                             </p>
                         </div>
+                        {onSelect && (previous || next) && (
+                            <div className="flex items-center justify-between gap-2 border-t bg-muted/20 px-6 py-3">
+                                {previous ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="max-w-[46%] justify-start"
+                                        onClick={() => onSelect(previous.id)}
+                                    >
+                                        <ArrowLeft className="shrink-0" />
+                                        <span className="truncate">{previous.title}</span>
+                                    </Button>
+                                ) : (
+                                    <span />
+                                )}
+                                {next && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="max-w-[46%] justify-end"
+                                        onClick={() => onSelect(next.id)}
+                                    >
+                                        <span className="truncate">{next.title}</span>
+                                        <ArrowRight className="shrink-0" />
+                                    </Button>
+                                )}
+                            </div>
+                        )}
                     </>
                 )}
             </SheetContent>
@@ -143,7 +202,7 @@ export function renderInlineCode(text: string) {
 
 export function CodeBlock({ codeRef }: { codeRef: CodeRef }) {
     const [snippet, setSnippet] = useState<Snippet | null | 'missing'>(null);
-    const [copied, setCopied] = useState(false);
+    const [copied, setCopied] = useState<'path' | 'code' | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -159,10 +218,10 @@ export function CodeBlock({ codeRef }: { codeRef: CodeRef }) {
     const location = snippet && snippet !== 'missing' ? `${codeRef.path}:${snippet.start}` : codeRef.path;
     const editorUrl = `vscode://file/${__PROJECT_ROOT__}/${location}`;
 
-    const copy = () => {
-        void navigator.clipboard?.writeText(location).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+    const copyText = (kind: 'path' | 'code', text: string) => {
+        void navigator.clipboard?.writeText(text).then(() => {
+            setCopied(kind);
+            setTimeout(() => setCopied((current) => (current === kind ? null : current)), 1500);
         });
     };
 
@@ -183,13 +242,28 @@ export function CodeBlock({ codeRef }: { codeRef: CodeRef }) {
                         </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1">
+                        {snippet && snippet !== 'missing' && (
+                            <button
+                                type="button"
+                                onClick={() => copyText('code', snippet.code)}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                                title="Copy code"
+                            >
+                                {copied === 'code' ? (
+                                    <Check className="size-3.5 text-emerald-400" />
+                                ) : (
+                                    <Copy className="size-3.5" />
+                                )}
+                                <span>{copied === 'code' ? 'Copied' : 'Copy'}</span>
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={copy}
-                            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                            onClick={() => copyText('path', location)}
+                            className="rounded px-1.5 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                             title="Copy file:line"
                         >
-                            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                            {copied === 'path' ? 'Path copied' : 'Path'}
                         </button>
                         <a
                             href={editorUrl}
@@ -222,6 +296,9 @@ export function CodeBlock({ codeRef }: { codeRef: CodeRef }) {
                     </pre>
                 )}
             </div>
+            {snippet && snippet !== 'missing' && languageOf(codeRef.path) === 'go' && (
+                <SymbolChips code={snippet.code} />
+            )}
         </figure>
     );
 }

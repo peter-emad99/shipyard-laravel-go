@@ -441,7 +441,7 @@ export const scopes: Scope[] = [
             'Feature tests run real HTTP requests against an in-memory SQLite database via `tests.New(t)` and assert Inertia props, error bags, queues, mail, and durable workflows.',
         flow: [
             'Seed or create models',
-            'Act as user with webtest.Client',
+            'Act as a user with client.ActingAs',
             'Assert Inertia props or redirect',
             'Verify fakes & database rows',
         ],

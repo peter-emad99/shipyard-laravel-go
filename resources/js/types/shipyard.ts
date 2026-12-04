@@ -40,6 +40,7 @@ export interface SharedProps {
     };
     unread?: number;
     recent_projects?: RecentProject[];
+    project_colors?: ProjectColor[];
 }
 
 export interface Project {
@@ -160,6 +161,7 @@ export interface ActivityEntry {
 }
 
 export interface ChangeEvent {
+    task_id?: number;
     actor_id: number | null;
     actor: string | null;
     summary: string | null;
