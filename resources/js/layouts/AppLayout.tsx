@@ -6,6 +6,7 @@ import {
     GitCompareArrows,
     GraduationCap,
     Languages,
+    Layers,
     LayoutDashboard,
     ListTodo,
     LogOut,
@@ -114,8 +115,11 @@ function Shell({ children, project: current, wide }: { children: ReactNode; proj
                             <p className="mt-4 px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                                 Learn
                             </p>
-                            <NavLink href="/learn" icon={GraduationCap}>
+                            <NavLink href="/learn" icon={GraduationCap} exact>
                                 Learning hub
+                            </NavLink>
+                            <NavLink href="/learn/inertia" icon={Layers}>
+                                Inertia concepts
                             </NavLink>
                             <NavLink href="/language" icon={Languages}>
                                 Go course
@@ -210,15 +214,19 @@ function NavLink({
     href,
     icon: Icon,
     badge,
+    exact = false,
     children,
 }: {
     href: string;
     icon: typeof Bell;
     badge?: ReactNode;
+    /** Match only this path (query string ignored), not the pages under it. */
+    exact?: boolean;
     children: ReactNode;
 }) {
     const { url } = usePage();
-    const active = url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`);
+    const path = url.split('?')[0];
+    const active = exact ? path === href : path === href || path.startsWith(`${href}/`);
 
     return (
         <PageLink
@@ -307,6 +315,7 @@ function MobileNav() {
               ['/reports', 'Reports'],
               ['/search', 'Search'],
               ['/learn', 'Learn'],
+              ['/learn/inertia', 'Inertia'],
               ['/language', 'Go course'],
               ['/tours', 'Tours'],
               ['/compare', 'PHP vs Go'],
@@ -315,6 +324,7 @@ function MobileNav() {
         : [
               ['/login', 'Log in'],
               ['/learn', 'Learn'],
+              ['/learn/inertia', 'Inertia'],
               ['/language', 'Go course'],
               ['/tours', 'Tours'],
               ['/compare', 'PHP vs Go'],
@@ -324,7 +334,8 @@ function MobileNav() {
         <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
             <span className="mr-1 font-semibold">⚓</span>
             {links.map(([href, label]) => {
-                const active = url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`);
+                const path = url.split('?')[0];
+                const active = href === '/learn' ? path === href : path === href || path.startsWith(`${href}/`);
                 return (
                     <PageLink
                         key={href}

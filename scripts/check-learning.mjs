@@ -56,15 +56,32 @@ for (const file of learnFiles) {
     }
 }
 
-// 1b. Every Inertia concept links to real hub topics and a docs path, and says why each unused part isn't built.
+// 1b. Every Inertia layer's files exist. Every concept sits in a real layer, links to real hub topics and a
+//     docs path, and says why each unused part isn't built.
 let concepts = 0;
 {
     const topicIds = new Set(
         [...read('resources/js/learn/registry.ts').matchAll(/^ {8}id: '([^']+)',$/gm)].map(([, id]) => id),
     );
-    const source = read('resources/js/learn/inertia.ts');
+    const file = read('resources/js/learn/inertia.ts');
+    const layerSource = file.slice(file.indexOf('export const layers'), file.indexOf('export const layerById'));
+    const layerIds = new Set();
+    for (const [, id, body] of layerSource.matchAll(/^ {8}id: '([^']+)',\n([\s\S]*?)^ {4}\}/gm)) {
+        layerIds.add(id);
+        const files = body.match(/files: \[([\s\S]*?)\]/)?.[1] ?? '';
+        for (const [, path] of files.matchAll(/'([^']+)'/g)) {
+            if (!existsSync(join(root, path)))
+                fail('resources/js/learn/inertia.ts', `layer ${id}: missing file ${path}`);
+        }
+    }
+    if (layerIds.size === 0)
+        fail('resources/js/learn/inertia.ts', 'no layers found; the checker pattern is out of date');
+    const source = file.slice(file.indexOf('export const inertiaConcepts'));
     for (const [, id, body, docs] of source.matchAll(/^ {8}id: '([^']+)',\n([\s\S]*?)^ {8}docs: '([^']+)'/gm)) {
         concepts++;
+        const layer = body.match(/^ {8}section: '([^']+)'/m)?.[1];
+        if (!layerIds.has(layer)) fail('resources/js/learn/inertia.ts', `${id}: unknown layer ${layer}`);
+        if (!/^ {8}uses: \[/m.test(body)) fail('resources/js/learn/inertia.ts', `${id}: no uses list`);
         if (!/^[a-z-]+\/[a-z-]+(#[a-z-]+)?$/.test(docs))
             fail('resources/js/learn/inertia.ts', `${id}: odd docs path ${docs}`);
         const topics = body.match(/^ {8}topics: \[([^\]]*)\]/m)?.[1] ?? '';
@@ -75,6 +92,9 @@ let concepts = 0;
         const blocked = [...body.matchAll(/blocked: '(adapter|fit)'/g)].length;
         if (parts !== blocked)
             fail('resources/js/learn/inertia.ts', `${id}: every unused part needs blocked: 'adapter' | 'fit'`);
+        // Everything the adapter supports and the app can use is built, so each remaining part says why not.
+        if (parts !== [...body.matchAll(/reason: /g)].length)
+            fail('resources/js/learn/inertia.ts', `${id}: every unused part needs a reason`);
     }
     if (concepts === 0) fail('resources/js/learn/inertia.ts', 'no concepts found; the checker pattern is out of date');
 }

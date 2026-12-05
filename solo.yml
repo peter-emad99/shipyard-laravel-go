@@ -1,0 +1,58 @@
+name: laravel-go
+icon_initials: GO
+
+processes:
+  Server (:8006):
+    command: go run .
+    auto_start: true
+    auto_restart: false
+    restart_when_changed:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - .env
+
+  Queue:
+    command: go run . queue:work --queue=default,webhooks,exports
+    auto_start: true
+    auto_restart: true
+    restart_when_changed:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - .env
+
+  Reverb (:8086):
+    command: go run . reverb:start
+    auto_start: true
+    auto_restart: true
+    restart_when_changed:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - .env
+
+  Schedule:
+    command: go run . schedule:work
+    auto_start: true
+    auto_restart: true
+    restart_when_changed:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - .env
+
+  Vite:
+    command: npm run dev:vite
+    auto_start: true
+    auto_restart: false
+
+  Dev (All):
+    command: npm run dev
+    auto_start: false
+    auto_restart: false
+
+  Laravel Dev:
+    command: laravel dev
+    auto_start: false
+    auto_restart: false

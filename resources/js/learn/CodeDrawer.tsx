@@ -11,6 +11,13 @@ import { topicById, topics, type Topic } from './registry';
 import { SymbolChips } from './course/SymbolChips';
 import { type CodeRef, extractSnippet, languageOf, loadSource, type Snippet } from './source';
 
+/**
+ * Width for learning drawers. The sheet's base classes cap the right side with
+ * `data-[side=right]:sm:max-w-sm`, which beats a plain `sm:max-w-*`; using the same variants
+ * lets tailwind-merge replace them.
+ */
+export const learningDrawer = 'gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(72rem,92vw)]';
+
 export function CodeDrawer({
     topicId,
     onSelect,
@@ -27,7 +34,7 @@ export function CodeDrawer({
 
     return (
         <Sheet open={topic !== undefined} onOpenChange={(open) => !open && onClose()}>
-            <SheetContent className="w-full gap-0 sm:max-w-3xl">
+            <SheetContent className={learningDrawer}>
                 {topic && (
                     <>
                         <SheetHeader className="border-b px-6 py-4">
