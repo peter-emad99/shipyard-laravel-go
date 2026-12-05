@@ -41,7 +41,7 @@ export default function Index({ projects, filters }: Props) {
         <>
             <PageHeader
                 title="Projects"
-                description={filters.archived ? 'Archived projects you belong to.' : 'Everything you are a member of.'}
+                description={filters.archived ? 'Archived projects you belong to' : 'Everything you are a member of'}
                 actions={
                     <>
                         <Button
@@ -85,9 +85,9 @@ export default function Index({ projects, filters }: Props) {
                                     href={project.pending ? '/projects' : `/projects/${project.slug}`}
                                     prefetch={!project.pending}
                                     aria-busy={project.pending}
-                                    className="group overflow-hidden rounded-xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md aria-busy:pointer-events-none aria-busy:animate-pulse"
+                                    className="group overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20 aria-busy:pointer-events-none aria-busy:animate-pulse"
                                 >
-                                    <div className={cn('h-1.5 bg-gradient-to-r', colorBar[project.color])} />
+                                    <div className={cn('h-1', colorBar[project.color])} />
                                     <div className="grid gap-3 p-5">
                                         <div>
                                             <h2 className="font-semibold group-hover:underline">{project.name}</h2>

@@ -200,10 +200,12 @@ function TopBar({
                     <SidebarBrand compact />
                 </div>
 
-                <span className="hidden items-center gap-1.5 rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 text-xs font-medium text-cyan-800 lg:inline-flex dark:border-cyan-900 dark:bg-cyan-950/60 dark:text-cyan-300">
-                    <span className="size-1.5 rounded-full bg-cyan-500" />
-                    Laravel for Go
-                </span>
+                {!sidebarOpen && (
+                    <span className="hidden items-center gap-1.5 text-xs font-medium text-muted-foreground lg:inline-flex">
+                        <span className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />
+                        Laravel for Go
+                    </span>
+                )}
             </div>
 
             {auth.user && (
@@ -250,9 +252,7 @@ function SidebarBody({ project: current }: { project?: string }) {
                 <nav className="grid gap-0.5">
                     {user ? (
                         <>
-                            <p className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                Workspace
-                            </p>
+                            <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Workspace</p>
                             <NavLink href="/dashboard" icon={LayoutDashboard}>
                                 Dashboard
                             </NavLink>
@@ -282,9 +282,7 @@ function SidebarBody({ project: current }: { project?: string }) {
                             </NavLink>
                         </>
                     )}
-                    <p className="mt-4 px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                        Learn
-                    </p>
+                    <p className="mt-5 px-2 pb-1 text-xs font-medium text-muted-foreground">Learn</p>
                     <NavLink href="/learn" icon={GraduationCap} exact>
                         Learning hub
                     </NavLink>
@@ -303,9 +301,7 @@ function SidebarBody({ project: current }: { project?: string }) {
                     </NavLink>
                     {auth.is_admin && (
                         <>
-                            <p className="mt-4 px-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                Admin
-                            </p>
+                            <p className="mt-5 px-2 pb-1 text-xs font-medium text-muted-foreground">Admin</p>
                             <NavLink href="/admin/features" icon={ToggleRight}>
                                 Feature flags
                             </NavLink>
@@ -319,9 +315,7 @@ function SidebarBody({ project: current }: { project?: string }) {
 
             {recent_projects && recent_projects.length > 0 && (
                 <div className="grid gap-1">
-                    <p className="px-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                        Recent
-                    </p>
+                    <p className="px-2 text-xs font-medium text-muted-foreground">Recent</p>
                     {recent_projects.map((project) => (
                         <PageLink
                             key={project.slug}
@@ -434,7 +428,7 @@ function NavLink({
         <PageLink
             href={href}
             className={cn(
-                'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/75 transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-loading:animate-pulse data-loading:cursor-progress',
+                'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-loading:animate-pulse data-loading:cursor-progress',
                 active &&
                     'bg-background font-medium text-foreground shadow-xs ring-1 ring-cyan-200 dark:bg-zinc-900 dark:ring-cyan-900/70',
             )}

@@ -40,7 +40,7 @@ export default function Index({
         <>
             <PageHeader
                 title="Reports"
-                description="How work is moving across your active projects."
+                description="How work is moving across your active projects"
                 actions={<Refresh />}
             />
 
